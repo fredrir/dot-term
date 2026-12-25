@@ -1,8 +1,8 @@
 diff --git a/wezterm-input-types/src/lib.rs b/wezterm-input-types/src/lib.rs
-index f5673f600d8a06b4239a9a3c1146fc387123d8a8..8af3c434ac1c00009bd19b8506027924e2f19322 100644
+index 79a86a51b72a4b0c069da9ee7696c8600384711d..8f996f1f6a5b428d4e290e135030636b8e171147 100644
 --- a/wezterm-input-types/src/lib.rs
 +++ b/wezterm-input-types/src/lib.rs
-@@ -2122,7 +2122,11 @@ impl TryFrom<String> for WindowDecorations {
+@@ -2131,7 +2131,11 @@ impl TryFrom<String> for WindowDecorations {
  
  impl Default for WindowDecorations {
      fn default() -> Self {

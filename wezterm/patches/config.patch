@@ -1,8 +1,8 @@
 diff --git a/config/src/lib.rs b/config/src/lib.rs
-index 802059c4f7c17331d29174fbeca7d03f0d9118ef..97cc8863b0bd5ec6f119300c7489110456e7636b 100644
+index fa3a3e541790cab2a7a16d1825653d2b13ce071b..808e10db4e4321e406eddba32c8f02a5c6bc7029 100644
 --- a/config/src/lib.rs
 +++ b/config/src/lib.rs
-@@ -798,6 +798,14 @@ impl ConfigHandle {
+@@ -792,6 +792,14 @@ impl ConfigHandle {
          }
      }
  

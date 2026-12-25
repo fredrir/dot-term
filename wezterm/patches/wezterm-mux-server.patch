@@ -1,5 +1,5 @@
 diff --git a/wezterm-mux-server/src/main.rs b/wezterm-mux-server/src/main.rs
-index 5c9c22009d7b7713e0ad993acdd33e6772ac2344..579ced1311eaec0c4b4f2687a62b17fee146a296 100644
+index ba6e66fec3b4b5c9497e58e14e5cda7fb50a83d0..e8d03da6603b8eb63bd42583f1f0137d0696a33d 100644
 --- a/wezterm-mux-server/src/main.rs
 +++ b/wezterm-mux-server/src/main.rs
 @@ -77,6 +77,7 @@ fn run() -> anyhow::Result<()> {
@@ -10,7 +10,7 @@ index 5c9c22009d7b7713e0ad993acdd33e6772ac2344..579ced1311eaec0c4b4f2687a62b17fe
      let _saver = umask::UmaskSaver::new();
  
      let opts = Opt::parse();
-@@ -309,7 +310,12 @@ mod ossl;
+@@ -310,7 +311,12 @@ mod ossl;
  
  pub fn spawn_listener() -> anyhow::Result<()> {
      let config = configuration();

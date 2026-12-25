@@ -222,7 +222,10 @@ impl TermWindow {
                     event.screen_coords.y - start.coords.y,
                 ));
             }
-        } else if !matches!(event.kind, Kind::VertWheel(_) | Kind::HorzWheel(_)) {
+        } else if !matches!(
+            event.kind,
+            Kind::VertScrollLines(_) | Kind::HorzScrollCols(_)
+        ) {
             self.mouse_event_tab_bar(action, event.clone(), &window);
         }
         window.set_cursor(Some(window::CursorIcon::Default));

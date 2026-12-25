@@ -1,8 +1,8 @@
 diff --git a/wezterm-mux-server-impl/Cargo.toml b/wezterm-mux-server-impl/Cargo.toml
-index 27a21788c6ce7ccd519f846bc4aa2cd8182c39aa..c7bdd0a4d80a67a080a21248562ad5ce111bd918 100644
+index 03f975668065cf6c43cf8c0a3ea678f510141384..b95acc2816fc8d49474c32f5bf002ed1dd84f1b6 100644
 --- a/wezterm-mux-server-impl/Cargo.toml
 +++ b/wezterm-mux-server-impl/Cargo.toml
-@@ -25,6 +25,7 @@ promise.workspace = true
+@@ -24,6 +24,7 @@ promise.workspace = true
  rangeset.workspace = true
  rcgen.workspace = true
  smol.workspace = true

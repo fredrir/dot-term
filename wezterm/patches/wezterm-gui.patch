@@ -101,7 +101,7 @@ index 5e7ca47b34740368a5d3847761b645e635e7157c..72de33a31e0c6246ec5a99b8908ca676
  }
  
 diff --git a/wezterm-gui/src/overlay/copy.rs b/wezterm-gui/src/overlay/copy.rs
-index 327cb4baf7cabac4b8026378639613e8aa22c61f..fb2d5479e9ee07aecc1944c5ddf7ba0d0d2997dc 100644
+index 7bf7e1c80b8ab212f2080cfb26a0ae0917951f5e..d1e8db384d38c4c0d96475ee76f78a8b3d1be33e 100644
 --- a/wezterm-gui/src/overlay/copy.rs
 +++ b/wezterm-gui/src/overlay/copy.rs
 @@ -19,8 +19,6 @@ use std::collections::HashMap;
@@ -176,7 +176,7 @@ index 327cb4baf7cabac4b8026378639613e8aa22c61f..fb2d5479e9ee07aecc1944c5ddf7ba0d
  
              let pane_id = pane.pane_id();
              let mut results = Some(results);
-@@ -1342,18 +1355,10 @@ impl Pane for CopyOverlay {
+@@ -1334,18 +1347,10 @@ impl Pane for CopyOverlay {
      fn get_cursor_position(&self) -> StableCursorPosition {
          let renderer = self.render.lock();
          if renderer.editing_search {
@@ -198,7 +198,7 @@ index 327cb4baf7cabac4b8026378639613e8aa22c61f..fb2d5479e9ee07aecc1944c5ddf7ba0d
              }
          } else {
              renderer.cursor
-@@ -1394,13 +1399,9 @@ impl Pane for CopyOverlay {
+@@ -1386,13 +1391,9 @@ impl Pane for CopyOverlay {
              renderer.update_search();
          }
          renderer.check_for_resize();
@@ -212,7 +212,7 @@ index 327cb4baf7cabac4b8026378639613e8aa22c61f..fb2d5479e9ee07aecc1944c5ddf7ba0d
              renderer: &'a mut CopyRenderable,
          }
  
-@@ -1408,8 +1409,6 @@ impl Pane for CopyOverlay {
+@@ -1400,8 +1401,6 @@ impl Pane for CopyOverlay {
              lines,
              &mut OverlayLines {
                  with_lines,
@@ -221,7 +221,7 @@ index 327cb4baf7cabac4b8026378639613e8aa22c61f..fb2d5479e9ee07aecc1944c5ddf7ba0d
                  renderer: &mut *renderer,
              },
          );
-@@ -1417,83 +1416,24 @@ impl Pane for CopyOverlay {
+@@ -1409,83 +1408,24 @@ impl Pane for CopyOverlay {
          impl<'a> WithPaneLines for OverlayLines<'a> {
              fn with_lines_mut(&mut self, first_row: StableRowIndex, lines: &mut [&mut Line]) {
                  let mut overlay_lines = vec![];
@@ -311,7 +311,7 @@ index 327cb4baf7cabac4b8026378639613e8aa22c61f..fb2d5479e9ee07aecc1944c5ddf7ba0d
                                  }
                              }
                          }
-@@ -1515,77 +1455,24 @@ impl Pane for CopyOverlay {
+@@ -1507,77 +1447,24 @@ impl Pane for CopyOverlay {
          }
  
          renderer.check_for_resize();
@@ -584,7 +584,7 @@ index d66908074090d5a2b541a5a5065c3311a78906f5..046cacbbfc1d4b48715c045412e85a01
          // any key table rules. Therefore, we should pop all `until_unknown`
          // entries from the stack.
 diff --git a/wezterm-gui/src/termwindow/mod.rs b/wezterm-gui/src/termwindow/mod.rs
-index 27567d9dd36028a6de7b943a35a791532340cfe3..e850c2e02045de9837b0d34786ef6b87c81f32cf 100644
+index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a39ce9fcf 100644
 --- a/wezterm-gui/src/termwindow/mod.rs
 +++ b/wezterm-gui/src/termwindow/mod.rs
 @@ -1,5 +1,9 @@
@@ -807,7 +807,7 @@ index 27567d9dd36028a6de7b943a35a791532340cfe3..e850c2e02045de9837b0d34786ef6b87
          let mux_window_id = self.mux_window_id;
          let window = self.window.as_ref().unwrap().clone();
  
-@@ -2587,6 +2608,9 @@ impl TermWindow {
+@@ -2589,6 +2610,9 @@ impl TermWindow {
          assignment: &KeyAssignment,
      ) -> anyhow::Result<PerformAssignmentResult> {
          use KeyAssignment::*;
@@ -817,7 +817,7 @@ index 27567d9dd36028a6de7b943a35a791532340cfe3..e850c2e02045de9837b0d34786ef6b87
  
          if let Some(modal) = self.get_modal() {
              if modal.perform_assignment(assignment, self) {
-@@ -2601,6 +2625,9 @@ impl TermWindow {
+@@ -2603,6 +2627,9 @@ impl TermWindow {
  
          let window = self.window.as_ref().map(|w| w.clone());
  
@@ -827,7 +827,7 @@ index 27567d9dd36028a6de7b943a35a791532340cfe3..e850c2e02045de9837b0d34786ef6b87
          match assignment {
              ActivateKeyTable {
                  name,
-@@ -2864,7 +2891,8 @@ impl TermWindow {
+@@ -2866,7 +2893,8 @@ impl TermWindow {
                      if let Some(existing) = pane.downcast_ref::<CopyOverlay>() {
                          let mut params = existing.get_params();
                          params.editing_search = true;
@@ -837,7 +837,7 @@ index 27567d9dd36028a6de7b943a35a791532340cfe3..e850c2e02045de9837b0d34786ef6b87
                              params.pattern = self.resolve_search_pattern(pattern.clone(), &pane);
                          }
                          existing.apply_params(params);
-@@ -3042,6 +3070,7 @@ impl TermWindow {
+@@ -3044,6 +3072,7 @@ impl TermWindow {
                              size,
                              Some(src_window_id),
                              term_config,
@@ -845,7 +845,7 @@ index 27567d9dd36028a6de7b943a35a791532340cfe3..e850c2e02045de9837b0d34786ef6b87
                          )
                          .await
                          {
-@@ -3211,6 +3240,9 @@ impl TermWindow {
+@@ -3213,6 +3242,9 @@ impl TermWindow {
          }
      }
      fn close_current_pane(&mut self, confirm: bool) {
@@ -855,7 +855,7 @@ index 27567d9dd36028a6de7b943a35a791532340cfe3..e850c2e02045de9837b0d34786ef6b87
          let mux_window_id = self.mux_window_id;
          let mux = Mux::get();
          let tab = match mux.get_active_tab_for_window(mux_window_id) {
-@@ -3251,9 +3283,7 @@ impl TermWindow {
+@@ -3253,9 +3285,7 @@ impl TermWindow {
  
          let tab_id = tab.tab_id();
          if confirm && !tab.can_close_without_prompting(CloseReason::Tab) {
@@ -866,7 +866,7 @@ index 27567d9dd36028a6de7b943a35a791532340cfe3..e850c2e02045de9837b0d34786ef6b87
  
              let window = self.window.clone().unwrap();
              let (overlay, future) = start_overlay(self, &tab, move |tab_id, term| {
-@@ -3267,6 +3297,9 @@ impl TermWindow {
+@@ -3269,6 +3299,9 @@ impl TermWindow {
      }
  
      fn close_current_tab(&mut self, confirm: bool) {
@@ -876,7 +876,7 @@ index 27567d9dd36028a6de7b943a35a791532340cfe3..e850c2e02045de9837b0d34786ef6b87
          let mux = Mux::get();
          let tab = match mux.get_active_tab_for_window(self.mux_window_id) {
              Some(tab) => tab,
-@@ -3394,6 +3427,9 @@ impl TermWindow {
+@@ -3396,6 +3429,9 @@ impl TermWindow {
      /// an active overlay (such as search or copy mode) then that will
      /// be returned.
      pub fn get_active_pane_or_overlay(&self) -> Option<Arc<dyn Pane>> {
@@ -886,7 +886,7 @@ index 27567d9dd36028a6de7b943a35a791532340cfe3..e850c2e02045de9837b0d34786ef6b87
          let mux = Mux::get();
          let tab = match mux.get_active_tab_for_window(self.mux_window_id) {
              Some(tab) => tab,
-@@ -3421,6 +3457,9 @@ impl TermWindow {
+@@ -3423,6 +3459,9 @@ impl TermWindow {
      }
  
      fn get_splits(&mut self) -> Vec<PositionedSplit> {
@@ -896,7 +896,7 @@ index 27567d9dd36028a6de7b943a35a791532340cfe3..e850c2e02045de9837b0d34786ef6b87
          let mux = Mux::get();
          let tab = match mux.get_active_tab_for_window(self.mux_window_id) {
              Some(tab) => tab,
-@@ -3456,6 +3495,9 @@ impl TermWindow {
+@@ -3458,6 +3497,9 @@ impl TermWindow {
      }
  
      fn get_tab_information(&mut self) -> Vec<TabInformation> {
@@ -906,7 +906,7 @@ index 27567d9dd36028a6de7b943a35a791532340cfe3..e850c2e02045de9837b0d34786ef6b87
          let mux = Mux::get();
          let window = match mux.get_window(self.mux_window_id) {
              Some(window) => window,
-@@ -3529,6 +3571,16 @@ impl TermWindow {
+@@ -3531,6 +3573,16 @@ impl TermWindow {
      }
  
      fn get_panes_to_render(&self) -> Vec<PositionedPane> {
@@ -923,7 +923,7 @@ index 27567d9dd36028a6de7b943a35a791532340cfe3..e850c2e02045de9837b0d34786ef6b87
          let mux = Mux::get();
          let tab = match mux.get_active_tab_for_window(self.mux_window_id) {
              Some(tab) => tab,
-@@ -3592,6 +3644,7 @@ impl TermWindow {
+@@ -3596,6 +3648,7 @@ impl TermWindow {
      }
  
      pub fn assign_overlay(&mut self, tab_id: TabId, overlay: Arc<dyn Pane>) {
@@ -931,7 +931,7 @@ index 27567d9dd36028a6de7b943a35a791532340cfe3..e850c2e02045de9837b0d34786ef6b87
          self.cancel_overlay_for_tab(tab_id, None);
          self.tab_state(tab_id).overlay.replace(OverlayState {
              pane: overlay,
-@@ -3621,6 +3674,7 @@ impl TermWindow {
+@@ -3625,6 +3678,7 @@ impl TermWindow {
  
  impl Drop for TermWindow {
      fn drop(&mut self) {
@@ -940,7 +940,7 @@ index 27567d9dd36028a6de7b943a35a791532340cfe3..e850c2e02045de9837b0d34786ef6b87
          // (will actually unsubscribe on the next notif from mux)
          self.mux_subscription_dead.store(true, Ordering::Relaxed);
 diff --git a/wezterm-gui/src/termwindow/mouseevent.rs b/wezterm-gui/src/termwindow/mouseevent.rs
-index f7fefd06834f66838acd9a40b47a10aa64caaf66..0965936347b5bf7162bb2ff2dc170451600e12ac 100644
+index 4bf4ca1b2bb7b1a4b06609830a4029c7ab106181..ba220d37b12d884796cef40d0daf6f5fdfcc09dc 100644
 --- a/wezterm-gui/src/termwindow/mouseevent.rs
 +++ b/wezterm-gui/src/termwindow/mouseevent.rs
 @@ -60,6 +60,9 @@ impl super::TermWindow {
@@ -985,7 +985,7 @@ index f7fefd06834f66838acd9a40b47a10aa64caaf66..0965936347b5bf7162bb2ff2dc170451
              self.min_scroll_bar_height() as usize,
          );
 diff --git a/wezterm-gui/src/termwindow/palette.rs b/wezterm-gui/src/termwindow/palette.rs
-index 7b0a5ffec1ef48ca7707c6e5663be6b3af86daa3..91f4b12ab00b0611b75422121d6bd320a884ddd5 100644
+index f3a52e115fc558ecd395939d6d7876e19a6192bc..308c06a0b4871d93a80f529c861a73c07ad4f791 100644
 --- a/wezterm-gui/src/termwindow/palette.rs
 +++ b/wezterm-gui/src/termwindow/palette.rs
 @@ -59,7 +59,7 @@ fn load_recents() -> anyhow::Result<Vec<Recent>> {

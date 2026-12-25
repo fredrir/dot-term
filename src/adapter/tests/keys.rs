@@ -731,3 +731,72 @@ fn palette_recording_keeps_native_raw_labels_for_processed_events() {
     assert_eq!(results, ["command/0"]);
     assert!(adapter.app.ui().recording_shortcut());
 }
+
+#[test]
+fn mouse_scroll_lines_scroll_lists_in_matching_direction() {
+    config::designate_this_as_the_main_thread();
+    let mut adapter = Adapter::new(9933);
+    adapter.app.ui_mut().open_commands(
+        (0..30)
+            .map(|index| ui::CommandEntry {
+                label: format!("Command {index:02}"),
+                shortcuts: Vec::new(),
+                description: String::new(),
+            })
+            .collect(),
+    );
+    let geom = geometry();
+    adapter.render(geom, Instant::now());
+    let visible_commands = |adapter: &Adapter| {
+        adapter
+            .app
+            .ui()
+            .hit_regions()
+            .iter()
+            .filter_map(|hit| match &hit.id {
+                ui::ElementId::Menu(id) => Some(id.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let initial = visible_commands(&adapter);
+    assert_eq!(initial.first().map(String::as_str), Some("command/0"));
+
+    let scroll_event = |kind| window::MouseEvent {
+        kind,
+        coords: window::Point::new(100, 100),
+        screen_coords: window::ScreenPoint::new(100, 100),
+        mouse_buttons: window::MouseButtons::NONE,
+        modifiers: window::Modifiers::NONE,
+    };
+
+    assert!(adapter.input(Input::Mouse(
+        &scroll_event(MouseEventKind::VertScrollLines(-3)),
+        geom
+    )));
+    adapter.render(geom, Instant::now());
+    assert_eq!(
+        visible_commands(&adapter).first().map(String::as_str),
+        Some("command/3")
+    );
+
+    assert!(adapter.input(Input::Mouse(
+        &scroll_event(MouseEventKind::VertScrollLines(2)),
+        geom
+    )));
+    adapter.render(geom, Instant::now());
+    assert_eq!(
+        visible_commands(&adapter).first().map(String::as_str),
+        Some("command/1")
+    );
+
+    assert!(adapter.input(Input::Mouse(
+        &scroll_event(MouseEventKind::HorzScrollCols(3)),
+        geom
+    )));
+    adapter.render(geom, Instant::now());
+    assert_eq!(
+        visible_commands(&adapter).first().map(String::as_str),
+        Some("command/1")
+    );
+}

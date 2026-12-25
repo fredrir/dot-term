@@ -241,7 +241,7 @@ impl Adapter {
                         }
                     }
                     MouseEventKind::Move => ui::UiInput::PointerMove { x, y },
-                    MouseEventKind::VertWheel(rows) => ui::UiInput::Scroll {
+                    MouseEventKind::VertScrollLines(rows) => ui::UiInput::Scroll {
                         x,
                         y,
                         rows: -(rows as i32),

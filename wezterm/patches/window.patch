@@ -1,8 +1,8 @@
 diff --git a/window/src/lib.rs b/window/src/lib.rs
-index 22de40ad1da5c015cbcf438768657006f9f4185d..802db8e81b425af22f1eaaaf9260e3589862255e 100644
+index 8e187eb7fc684219365955814669aeb8115e0af8..6a775621e5eb74c8f281a1c6f1c0d7dbb618969a 100644
 --- a/window/src/lib.rs
 +++ b/window/src/lib.rs
-@@ -292,6 +292,12 @@ pub trait WindowOps {
+@@ -293,6 +293,12 @@ pub trait WindowOps {
      /// click before forwarding the event (Windows).
      fn set_window_drag_position(&self, _coords: ScreenPoint) {}
  
@@ -16,7 +16,7 @@ index 22de40ad1da5c015cbcf438768657006f9f4185d..802db8e81b425af22f1eaaaf9260e358
      /// The coordinates are of the top left pixel of the
      /// client area.
 diff --git a/window/src/os/macos/window.rs b/window/src/os/macos/window.rs
-index 1193d398d910c5da761c1ab18d9f024f57610884..887fd32769200b9eba8f94df566a0a79aa3a6a1b 100644
+index bab57bd61565f5f2160a61387f729dffed521393..d97ee84785dd26c69ef23242ad973f4a382a422c 100644
 --- a/window/src/os/macos/window.rs
 +++ b/window/src/os/macos/window.rs
 @@ -1,6 +1,9 @@
@@ -29,7 +29,7 @@ index 1193d398d910c5da761c1ab18d9f024f57610884..887fd32769200b9eba8f94df566a0a79
  use super::keycodes::*;
  use super::{from_yes_no, nsstring, nsstring_to_str, to_yes_no};
  use crate::clipboard::Clipboard as ClipboardContext;
-@@ -391,6 +394,7 @@ pub(crate) struct WindowInner {
+@@ -380,6 +383,7 @@ pub(crate) struct WindowInner {
      view: StrongPtr,
      window: StrongPtr,
      config: ConfigHandle,
@@ -37,15 +37,15 @@ index 1193d398d910c5da761c1ab18d9f024f57610884..887fd32769200b9eba8f94df566a0a79
  }
  
  fn function_key_to_keycode(function_key: char) -> KeyCode {
-@@ -507,6 +511,7 @@ impl Window {
+@@ -496,6 +500,7 @@ impl Window {
                  invalidated: true,
                  gl_context_pair: None,
                  text_cursor_position: Rect::new(Point::new(0, 0), Size::new(0, 0)),
 +                drag_exclusion: None,
                  tracking_rect_tag: 0,
-                 hscroll_remainder: 0.,
-                 vscroll_remainder: 0.,
-@@ -534,6 +539,7 @@ impl Window {
+                 scroll: ScrollAccumulator::default(),
+                 key_is_down: None,
+@@ -521,6 +526,7 @@ impl Window {
                  &window,
                  config.window_decorations,
                  config.integrated_title_button_style,
@@ -53,7 +53,7 @@ index 1193d398d910c5da761c1ab18d9f024f57610884..887fd32769200b9eba8f94df566a0a79
              );
  
              // Prevent Cocoa native tabs from being used
-@@ -603,6 +609,7 @@ impl Window {
+@@ -590,6 +596,7 @@ impl Window {
  
              window.setTitle_(*nsstring(&name));
              window.setAcceptsMouseMovedEvents_(YES);
@@ -61,7 +61,7 @@ index 1193d398d910c5da761c1ab18d9f024f57610884..887fd32769200b9eba8f94df566a0a79
  
              let view = WindowView::init_with_frame(&inner, rect)?;
              view.setAutoresizingMask_(NSViewHeightSizable | NSViewWidthSizable);
-@@ -652,6 +659,7 @@ impl Window {
+@@ -639,6 +646,7 @@ impl Window {
                  window,
                  view,
                  config: config.clone(),
@@ -69,7 +69,7 @@ index 1193d398d910c5da761c1ab18d9f024f57610884..887fd32769200b9eba8f94df566a0a79
              }));
              inner.borrow_mut().window.replace(weak_window);
              conn.windows
-@@ -837,6 +845,20 @@ impl WindowOps for Window {
+@@ -824,6 +832,20 @@ impl WindowOps for Window {
          });
      }
  
@@ -90,7 +90,7 @@ index 1193d398d910c5da761c1ab18d9f024f57610884..887fd32769200b9eba8f94df566a0a79
      fn get_clipboard(&self, _clipboard: Clipboard) -> Future<String> {
          Future::result(
              ClipboardContext::new()
-@@ -1056,6 +1078,7 @@ impl WindowInner {
+@@ -1043,6 +1065,7 @@ impl WindowInner {
                  &self.window,
                  self.config.window_decorations,
                  self.config.integrated_title_button_style,
@@ -98,7 +98,7 @@ index 1193d398d910c5da761c1ab18d9f024f57610884..887fd32769200b9eba8f94df566a0a79
              );
          }
      }
-@@ -1109,6 +1132,7 @@ impl WindowInner {
+@@ -1096,6 +1119,7 @@ impl WindowInner {
                          &self.window,
                          self.config.window_decorations,
                          self.config.integrated_title_button_style,
@@ -106,7 +106,7 @@ index 1193d398d910c5da761c1ab18d9f024f57610884..887fd32769200b9eba8f94df566a0a79
                      );
                      self.window.setFrame_display_(saved_rect, YES);
                      self.window.makeKeyAndOrderFront_(nil);
-@@ -1244,6 +1268,7 @@ impl WindowInner {
+@@ -1232,6 +1256,7 @@ impl WindowInner {
                  &self.window,
                  self.config.window_decorations,
                  self.config.integrated_title_button_style,
@@ -114,7 +114,7 @@ index 1193d398d910c5da761c1ab18d9f024f57610884..887fd32769200b9eba8f94df566a0a79
              );
  
              self.update_titlebar_background();
-@@ -1437,6 +1462,7 @@ fn apply_decorations_to_window(
+@@ -1425,6 +1450,7 @@ fn apply_decorations_to_window(
      window: &StrongPtr,
      decorations: WindowDecorations,
      integrated_title_button_style: IntegratedTitleButtonStyle,
@@ -122,7 +122,7 @@ index 1193d398d910c5da761c1ab18d9f024f57610884..887fd32769200b9eba8f94df566a0a79
  ) {
      let mask = decoration_to_mask(decorations, integrated_title_button_style);
      let decorations = effective_decorations(decorations, integrated_title_button_style);
-@@ -1446,14 +1472,7 @@ fn apply_decorations_to_window(
+@@ -1434,14 +1460,7 @@ fn apply_decorations_to_window(
          let has_decorations = decorations.contains(WindowDecorations::TITLE)
              || decorations.contains(WindowDecorations::INTEGRATED_BUTTONS);
  
@@ -138,15 +138,15 @@ index 1193d398d910c5da761c1ab18d9f024f57610884..887fd32769200b9eba8f94df566a0a79
  
          window.setTitleVisibility_(if decorations.contains(WindowDecorations::TITLE) {
              appkit::NSWindowTitleVisibility::NSWindowTitleVisible
-@@ -1614,6 +1633,7 @@ struct Inner {
+@@ -1602,6 +1621,7 @@ struct Inner {
      invalidated: bool,
      gl_context_pair: Option<GlContextPair>,
      text_cursor_position: Rect,
 +    drag_exclusion: Option<Rect>,
      tracking_rect_tag: NSInteger,
-     hscroll_remainder: f64,
-     vscroll_remainder: f64,
-@@ -1973,6 +1993,10 @@ fn get_window_class() -> &'static Class {
+     scroll: ScrollAccumulator,
+     /// We use this to avoid double-emitting events when
+@@ -1959,6 +1979,10 @@ fn get_window_class() -> &'static Class {
          }
  
          unsafe {
@@ -157,7 +157,7 @@ index 1193d398d910c5da761c1ab18d9f024f57610884..887fd32769200b9eba8f94df566a0a79
              cls.add_method(
                  sel!(canBecomeKeyWindow),
                  yes as extern "C" fn(&mut Object, Sel) -> BOOL,
-@@ -2364,6 +2388,9 @@ impl WindowView {
+@@ -2350,6 +2374,9 @@ impl WindowView {
          match action {
              Some(RepresentedItem::KeyAssignment(action)) => {
                  if let Some(this) = Self::get_this(this) {
@@ -167,7 +167,7 @@ index 1193d398d910c5da761c1ab18d9f024f57610884..887fd32769200b9eba8f94df566a0a79
                      this.inner
                          .borrow_mut()
                          .events
-@@ -3335,6 +3362,11 @@ impl WindowView {
+@@ -3308,6 +3335,11 @@ impl WindowView {
                  Self::allow_automatic_tabbing as extern "C" fn(&Object, Sel) -> BOOL,
              );
  
