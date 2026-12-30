@@ -5,7 +5,7 @@ use crate::intent::UiIntent;
 use crate::overlays::colors::{Pick, hex};
 use crate::overlays::{Form, FormKind, Overlay};
 use crate::settings::SettingTarget;
-use vtabs_core::{Intent, Model};
+use dot_term_core::{Intent, Model};
 
 impl SidebarUi {
     pub(crate) fn open_form(&mut self, title: impl Into<String>, kind: FormKind, value: &str) {

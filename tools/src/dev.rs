@@ -14,7 +14,7 @@ use crate::source::inventory;
 use crate::state::{self, BuildMetadata, Context, Lock};
 use crate::{build, bundle, install, process};
 
-const WORKSPACE: &str = "vtabs-dev";
+const WORKSPACE: &str = "dot-term-dev";
 const FRAME: &str = "window_frame={active_titlebar_bg=\"#b45309\",active_titlebar_fg=\"#ffffff\"}";
 
 struct Session(Box<dyn ChildWrapper>);
@@ -106,8 +106,8 @@ fn start(ctx: &Context, bundle: &Path, args: &[String]) -> Result<Session> {
     }
     command
         .args(gui_arguments(args))
-        .env("WEZ_VTABS_BUNDLE", bundle)
-        .env("WEZ_VTABS_DEV", "1")
+        .env("DOT_TERM_BUNDLE", bundle)
+        .env("DOT_TERM_DEV", "1")
         .current_dir(&ctx.root);
     Ok(Session(process::spawn_group(command)?))
 }
@@ -381,7 +381,7 @@ pub fn dev(ctx: &Context, watch: bool, debounce_ms: u64, args: &[String]) -> Res
             Ok(next) => match start(&ctx, &next.path, args) {
                 Ok(next_session) => {
                     // Keep the previous window until the new one is on screen to avoid a flicker.
-                    if std::env::var_os("WEZ_VTABS_PROJECT_URL").is_none() {
+                    if std::env::var_os("DOT_TERM_PROJECT_URL").is_none() {
                         macos_window::wait_for_window(
                             next_session.0.id(),
                             Duration::from_millis(800),

@@ -77,7 +77,7 @@ fn updates_preserve_application_membership_titles_and_launch() {
     model.apply_title_hook(2, "Hook title".into()).unwrap();
     let launch = LaunchSpec {
         args: vec!["ssh".into(), "server".into()],
-        env: BTreeMap::from([("PROJECT".into(), "vertical-tabs".into())]),
+        env: BTreeMap::from([("PROJECT".into(), "dot-term".into())]),
         ..LaunchSpec::default()
     };
     model.set_launch(2, launch.clone()).unwrap();

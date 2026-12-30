@@ -1,6 +1,6 @@
 //! Bounded asynchronous persistence drain after the window releases its provider.
+use dot_term_app::WindowApp;
 use std::time::{Duration, Instant};
-use vtabs_app::WindowApp;
 
 const SHUTDOWN_BUDGET: Duration = Duration::from_secs(3);
 

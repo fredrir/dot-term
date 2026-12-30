@@ -1,10 +1,10 @@
-# wezterm-vertical-tabs (WiP)
+# dot-term (WiP)
 
 ## Installation
 
 ```sh
-git clone https://github.com/fredrir/wezterm-vertical-tabs.git
-cd wezterm-vertical-tabs
+git clone https://github.com/fredrir/dot-term.git
+cd dot-term
 just deploy
 ```
 

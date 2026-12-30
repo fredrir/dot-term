@@ -3,9 +3,9 @@ use crate::element::ElementId;
 use crate::input::{Key, Modifiers, UiInput};
 use crate::overlays::Overlay;
 use crate::runtime::motion;
+use dot_term_core::{HostTab, Intent, Model};
 use ratatui::layout::Rect;
 use std::time::Duration;
-use vtabs_core::{HostTab, Intent, Model};
 
 fn model() -> Model {
     let mut model = Model::default();

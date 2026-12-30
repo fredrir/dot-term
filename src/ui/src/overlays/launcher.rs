@@ -8,7 +8,7 @@ use crate::overlays::keybinds::Binding;
 use crate::overlays::{Menu, MenuItem, Overlay, next_enabled};
 use crate::views::{tab_machine, tab_name};
 use crate::{SidebarUi, icons};
-use vtabs_core::{Intent, Model, Tab, TabId, TabTitle};
+use dot_term_core::{Intent, Model, Tab, TabId, TabTitle};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LauncherKind {
@@ -408,11 +408,11 @@ impl SidebarUi {
                 .iter()
                 .map(|pane| self.adoptable_item(pane)),
         );
-        if model.settings.rail == vtabs_core::RailMode::Hidden {
+        if model.settings.rail == dot_term_core::RailMode::Hidden {
             let mut item = MenuItem::new(
                 "sidebar/expand",
                 "Show sidebar",
-                Action::Domain(Intent::SetRail(vtabs_core::RailMode::Expanded)),
+                Action::Domain(Intent::SetRail(dot_term_core::RailMode::Expanded)),
             );
             item.icon = icons::SIDEBAR;
             items.push(item);

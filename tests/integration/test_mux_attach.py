@@ -228,10 +228,10 @@ def test_relayed_commands_run_with_the_remote_environment(mux_pair, tmp_path, do
         "--",
         "/bin/sh",
         "-c",
-        'printf %s "${VTABS_CLIENT_ONLY-unset}" > "$1"; exec sleep 30',
+        'printf %s "${DOT_TERM_CLIENT_ONLY-unset}" > "$1"; exec sleep 30',
         "sh",
         result,
-        env={"VTABS_CLIENT_ONLY": "client"},
+        env={"DOT_TERM_CLIENT_ONLY": "client"},
     )
     assert wait_for(lambda: result.exists() and result.read_text()) == seen
 

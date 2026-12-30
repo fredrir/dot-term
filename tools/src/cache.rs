@@ -80,7 +80,7 @@ fn collect(ctx: &Context, gc: bool, dry_run: bool, retention: Retention) -> Resu
         {
             protected_versions.insert(id.to_owned());
             if name != "previous" {
-                protected_bundles.insert(format!("wez-vtabs-{id}"));
+                protected_bundles.insert(format!("dot-term-{id}"));
             }
         }
     }

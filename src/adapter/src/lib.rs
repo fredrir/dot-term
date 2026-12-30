@@ -28,12 +28,12 @@ use crate::termwindow::ui_host::{
     QuickTerminalConfig, Reservation, RoundedSurface, SearchPalette, Snapshot, Surface,
     TerminalKey, WindowEndpoint, spawn_completed,
 };
+use dot_term_app::{self as app, WindowApp, core, ui};
 use mux::{BACKING_WORKSPACE_PREFIX, DETACHED_WORKSPACE, QUICK_WORKSPACE_PREFIX};
 use std::{
     collections::HashMap,
     time::{Duration, Instant},
 };
-use vtabs_app::{self as app, WindowApp, core, ui};
 use window::{Window, WindowOps};
 
 pub use lua::register;

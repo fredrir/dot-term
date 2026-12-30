@@ -3,7 +3,7 @@ use std::fs;
 
 #[test]
 fn repository_roots_cover_ancestors_and_cache_every_directory() {
-    let root = std::env::temp_dir().join(format!("vtabs-repos-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("dot-term-repos-{}", std::process::id()));
     let repo = root.join("repo");
     let nested = repo.join("src/ui");
     let plain = root.join("plain");

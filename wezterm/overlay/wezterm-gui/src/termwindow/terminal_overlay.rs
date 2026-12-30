@@ -127,7 +127,7 @@ impl TermWindow {
     pub(super) fn terminal_overlays_can_close(&self) -> bool {
         self.ui_host
             .iter()
-            .chain(self.vtabs_suspended.values())
+            .chain(self.dot_term_suspended.values())
             .all(|ui| {
                 ui.terminal.sessions().all(|session| {
                     let state = session.borrow();
@@ -374,5 +374,5 @@ impl TermWindow {
 }
 
 #[cfg(test)]
-#[path = "../../tests/vtabs/terminal_overlay.rs"]
-mod vtabs_tests;
+#[path = "../../tests/dot_term/terminal_overlay.rs"]
+mod dot_term_tests;

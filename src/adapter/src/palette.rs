@@ -3,8 +3,8 @@ use super::*;
 use crate::commands::ExpandedCommand;
 use crate::inputmap::InputMap;
 use config::keyassignment::KeyAssignment;
+use dot_term_app::ui::CommandEntry;
 use std::convert::TryFrom;
-use vtabs_app::ui::CommandEntry;
 use window::{KeyCode, Modifiers};
 
 impl Adapter {
@@ -91,7 +91,7 @@ fn entries(commands: &[ExpandedCommand], settings: &core::Settings) -> Vec<Comma
             if settings.keyboard_shortcuts
                 && command.action == KeyAssignment::ActivateCommandPalette
             {
-                let mut plugin = vtabs_app::core::keybinds::bindings(settings, "commands")
+                let mut plugin = dot_term_app::core::keybinds::bindings(settings, "commands")
                     .iter()
                     .filter_map(|chord| binding_label(chord))
                     .collect::<Vec<_>>();

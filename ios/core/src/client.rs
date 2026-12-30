@@ -175,7 +175,7 @@ impl State {
         self.send(Pdu::SetClientId(SetClientId {
             client_id: ClientId {
                 hostname: self.device.clone(),
-                username: "vtabs".into(),
+                username: "dot-term".into(),
                 pid: std::process::id(),
                 epoch,
                 id: 0,

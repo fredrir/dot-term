@@ -39,7 +39,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     group.addoption(
         "--tools-bin",
         type=Path,
-        help="Use this prebuilt wez-vtabs management CLI for tooling tests",
+        help="Use this prebuilt dot-term management CLI for tooling tests",
     )
 
 
@@ -68,10 +68,10 @@ def isolated_env(tmp_path: Path) -> dict[str, str]:
     environment = clean_env() | xdg_tree(root)
     # Deploy defaults are the real /Applications and ~/.local/bin; never reach them.
     environment.update(
-        WEZ_VTABS_CACHE=str(root / "vtabs-cache"),
-        WEZ_VTABS_INSTALL=str(root / "vtabs-install"),
-        WEZ_VTABS_APP=str(root / "Applications/WezTerm.app"),
-        WEZ_VTABS_BIN=str(root / "bin"),
+        DOT_TERM_CACHE=str(root / "dot-term-cache"),
+        DOT_TERM_INSTALL=str(root / "dot-term-install"),
+        DOT_TERM_APP=str(root / "Applications/WezTerm.app"),
+        DOT_TERM_BIN=str(root / "bin"),
         PYTHONUTF8="1",
     )
     return environment
@@ -85,7 +85,7 @@ def isolate_application_environment(
         if session_variable(key):
             monkeypatch.delenv(key, raising=False)
     for key, value in isolated_env.items():
-        if key.startswith(("XDG_", "WEZ_VTABS_")) or key == "PYTHONUTF8":
+        if key.startswith(("XDG_", "DOT_TERM_")) or key == "PYTHONUTF8":
             monkeypatch.setenv(key, value)
 
 
@@ -128,19 +128,19 @@ def rust_binaries(
         "rust-binaries",
         [
             "-p",
-            "vtabs-core",
+            "dot-term-core",
             "--bin",
             "gen-schema",
             "-p",
-            "vtabs-store",
+            "dot-term-store",
             "--bin",
-            "wez-vtabs-store",
+            "dot-term-store",
             "--features",
-            "vtabs-core/schema,vtabs-store/sqlite",
+            "dot-term-core/schema,dot-term-store/sqlite",
         ],
     )
     binaries = {
-        name: binary_dir.resolve() / f"{name}{EXE}" for name in ("gen-schema", "wez-vtabs-store")
+        name: binary_dir.resolve() / f"{name}{EXE}" for name in ("gen-schema", "dot-term-store")
     }
     for name, path in binaries.items():
         if not path.is_file():
@@ -159,9 +159,9 @@ def tools_binary(
         binary = supplied.resolve()
     else:
         manifest = str(PROJECT_ROOT / "tools/Cargo.toml")
-        arguments = ["--manifest-path", manifest, "--bin", "wez-vtabs"]
+        arguments = ["--manifest-path", manifest, "--bin", "dot-term"]
         binary = cargo_build(tmp_path_factory, worker_id, "tools-binary", arguments)
-        binary /= f"wez-vtabs{EXE}"
+        binary /= f"dot-term{EXE}"
     if not binary.is_file():
         pytest.fail(f"Production management CLI is missing: {binary}")
     return binary

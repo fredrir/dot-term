@@ -20,7 +20,7 @@ pub struct ResolvedSource {
 }
 
 pub fn upstream_url() -> String {
-    std::env::var("WEZ_VTABS_UPSTREAM_URL").unwrap_or_else(|_| UPSTREAM_URL.into())
+    std::env::var("DOT_TERM_UPSTREAM_URL").unwrap_or_else(|_| UPSTREAM_URL.into())
 }
 
 fn fetch(ctx: &Context, upstream: &Path, refspec: &str) -> Result<()> {
@@ -61,7 +61,7 @@ pub fn resolve(ctx: &Context) -> Result<ResolvedSource> {
         verify_origin(ctx, &upstream, &remote)?;
         ensure!(
             verify_ownership(&upstream, &remote)?,
-            "refusing to rewrite an unowned upstream cache; choose an empty WEZ_VTABS_CACHE"
+            "refusing to rewrite an unowned upstream cache; choose an empty DOT_TERM_CACHE"
         );
     }
     let revision = match explicit {

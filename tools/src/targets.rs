@@ -1,4 +1,4 @@
-//! Machines from `~/.config/wez-vtabs/targets.toml`.
+//! Machines from `~/.config/dot-term/targets.toml`.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -129,14 +129,14 @@ impl Distro {
 }
 
 pub fn path() -> PathBuf {
-    if let Some(path) = std::env::var_os("WEZ_VTABS_TARGETS").filter(|v| !v.is_empty()) {
+    if let Some(path) = std::env::var_os("DOT_TERM_TARGETS").filter(|v| !v.is_empty()) {
         return PathBuf::from(path);
     }
     std::env::var_os("XDG_CONFIG_HOME")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| crate::home().join(".config"))
-        .join("wez-vtabs/targets.toml")
+        .join("dot-term/targets.toml")
 }
 
 pub fn load() -> Result<Option<Config>> {
@@ -154,9 +154,9 @@ pub fn load() -> Result<Option<Config>> {
     Ok(Some(config))
 }
 
-/// Short, lowercase name of this machine; `WEZ_VTABS_HOST` overrides it.
+/// Short, lowercase name of this machine; `DOT_TERM_HOST` overrides it.
 pub fn hostname() -> String {
-    let name = std::env::var("WEZ_VTABS_HOST")
+    let name = std::env::var("DOT_TERM_HOST")
         .ok()
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| gethostname::gethostname().to_string_lossy().into_owned());

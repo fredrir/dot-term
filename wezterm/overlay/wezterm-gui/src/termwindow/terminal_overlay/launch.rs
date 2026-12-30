@@ -78,7 +78,7 @@ impl TermWindow {
                 Err(error) => {
                     let error = format!("Quick terminal: {error:#}");
                     log::warn!("{error}");
-                    self.vtabs_message_for(self.mux_window_id, Message::Error(error));
+                    self.dot_term_message_for(self.mux_window_id, Message::Error(error));
                     return;
                 }
             }

@@ -1,15 +1,15 @@
 [package]
-name              = "vtabs-app"
+name              = "dot-term-app"
 version.workspace = true
 edition.workspace = true
 autotests         = false
 
 [dependencies]
-vtabs-core           = { path = "../core" }
-vtabs-ui             = { path = "../ui" }
-vtabs-store          = { path = "../store", default-features = false }
+dot-term-core           = { path = "../core" }
+dot-term-ui             = { path = "../ui" }
+dot-term-store          = { path = "../store", default-features = false }
 serde.workspace      = true
 serde_json.workspace = true
 
 [dev-dependencies]
-vtabs-store = { path = "../store", features = ["sqlite"] }
+dot-term-store = { path = "../store", features = ["sqlite"] }

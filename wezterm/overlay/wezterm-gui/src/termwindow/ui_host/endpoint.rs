@@ -35,6 +35,6 @@ impl WindowEndpoint {
 
     /// For a completion whose domain-specific follow-up must run after delivery.
     pub(crate) fn deliver(&self, window: &mut TermWindow, message: Message) {
-        window.vtabs_message_for(self.mux_window_id, message);
+        window.dot_term_message_for(self.mux_window_id, message);
     }
 }

@@ -13,8 +13,8 @@ LINKED_BINARIES = (
     "wezterm",
     "wezterm-gui",
     "wezterm-mux-server",
-    "wez-vtabs",
-    "wez-vtabs-store",
+    "dot-term",
+    "dot-term-store",
     "strip-ansi-escapes",
 )
 
@@ -23,7 +23,7 @@ LINKED_BINARIES = (
 def sandbox_home(tools_sandbox, tmp_path):
     """The default `~/.local/bin` placement must not touch the real home directory."""
     tools_sandbox.env["HOME"] = str(tmp_path / "home")
-    tools_sandbox.env.pop("WEZ_VTABS_BIN")
+    tools_sandbox.env.pop("DOT_TERM_BIN")
     return tools_sandbox
 
 
@@ -86,7 +86,7 @@ def test_deploy_shadows_the_packaged_desktop_entry_and_cli_once(
     assert state(sandbox_home.install, "active")["id"] == "first"
     text = entry.read_text()
     assert "Name=WezTerm\n" in text
-    assert f'Exec="{sandbox_home.install / "wez-vtabs-launcher"}" launch\n' in text
+    assert f'Exec="{sandbox_home.install / "dot-term-launcher"}" launch\n' in text
     assert "StartupWMClass=org.wezfurlong.wezterm" in text
     assert result["app"]["replaced"]["kind"] == "foreign"
     replaced = sandbox_home.install / "replaced"
@@ -154,9 +154,9 @@ def test_mux_bundle_links_only_the_cli_and_server(sandbox_home, bundle_factory, 
     assert result["app"] is None
     assert not app.exists() or not any((app / "Contents/MacOS").iterdir())
     assert sorted(path.name for path in bin_dir.iterdir()) == [
-        "wez-vtabs",
+        "dot-term",
         "wezterm",
         "wezterm-mux-server",
     ]
-    assert not (sandbox_home.install / "wez-vtabs").exists()
-    assert not (sandbox_home.install / "wez-vtabs.desktop").exists()
+    assert not (sandbox_home.install / "dot-term").exists()
+    assert not (sandbox_home.install / "dot-term.desktop").exists()

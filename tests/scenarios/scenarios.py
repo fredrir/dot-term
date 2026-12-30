@@ -61,7 +61,7 @@ def geometry_scenarios(probe):
         assert all(pane["top"] == 0 for pane in tab["panes"]), (
             "resize rearranged horizontal content splits"
         )
-        if probe.vtabs:
+        if probe.dot_term:
             expected_width = state["model"]["settings"]["width"] * state["dimensions"]["dpi"] / 96
             assert abs(state["sidebar"]["width"] - expected_width) <= 1, (
                 "transient sidebar width correction"
@@ -82,10 +82,12 @@ def geometry_scenarios(probe):
                 == expected
             )
         )
-        if probe.vtabs:
-            assert selected["active"] == expected, "vtabs binding and visible projection disagree"
+        if probe.dot_term:
+            assert selected["active"] == expected, (
+                "dot-term binding and visible projection disagree"
+            )
             assert selected["sidebar"] == before["sidebar"], (
-                "vtabs activation changed sidebar geometry"
+                "dot-term activation changed sidebar geometry"
             )
         selected["activation_observed_seconds"] = selected["observed_at"] - requested_at
     probe.sample_for(0.4)
@@ -142,14 +144,14 @@ def feature_scenarios(probe):
     assert len({state["model"]["surface_revision"] for state in idle}) == 1, (
         "idle sidebar recomposes"
     )
-    if probe.env["WEZ_VTABS_SCENARIO_HOOKS"] == "1":
+    if probe.env["DOT_TERM_SCENARIO_HOOKS"] == "1":
         assert all(value > 0 for value in idle[0]["hook_calls"].values()), (
             "configured hook was not exercised"
         )
         assert idle[0]["hook_calls"] == idle[-1]["hook_calls"], "idle sidebar reruns Lua hooks"
     probe.intent({"SetSetting": {"key": "width", "value": 300}})
     probe.wait(lambda state: state.get("model", {}).get("settings", {}).get("width") == 300)
-    managed = probe.root / "vtabs_settings.lua"
+    managed = probe.root / "dot_term_settings.lua"
     wait_until(
         lambda: managed.exists() and "width = 300" in managed.read_text(encoding="utf-8"),
         timeout=5,
@@ -286,7 +288,7 @@ def edge_scenarios(probe):
     assert abs(right["sidebar"]["x"] - right["content"]["x"] - right["content"]["width"]) <= 1, (
         "right sidebar overlaps terminal"
     )
-    if probe.env["WEZ_VTABS_SCENARIO_CHROME"] == "1":
+    if probe.env["DOT_TERM_SCENARIO_CHROME"] == "1":
         assert right["sidebar"]["y"] > 0, "integrated chrome not reserved"
         assert right["sidebar"]["y"] == right["content"]["y"], "content and sidebar do not align"
     for rail, expected in (
@@ -356,11 +358,11 @@ def edge_scenarios(probe):
     }
 
 
-def stock_tiny_scenario(probe, vtabs_edges):
+def stock_tiny_scenario(probe, dot_term_edges):
     initial = probe.latest[probe.window]
     dimensions = initial["dimensions"]
     terminal = initial["tabs"][0]["size"]
-    target = vtabs_edges["tiny_terminal"]
+    target = dot_term_edges["tiny_terminal"]
     command = probe.send(
         "resize",
         {
@@ -393,7 +395,9 @@ def stock_tiny_scenario(probe, vtabs_edges):
         )
     )
     shape = pane_shape(restored)
-    assert shape == vtabs_edges["restored_split"], "tiny-window split rounding differs from stock"
+    assert shape == dot_term_edges["restored_split"], (
+        "tiny-window split rounding differs from stock"
+    )
     return shape
 
 
@@ -407,7 +411,7 @@ def main():
     parser.add_argument(
         "--workspace",
         action="store_true",
-        help="also check suspended vtabs workspace state",
+        help="also check suspended dot-term workspace state",
     )
     parser.add_argument(
         "--chrome",
@@ -460,11 +464,11 @@ def main():
         parser.error("--domain ssh requires --ssh-config for a disposable test mux")
     if args.domain == "tls" and not args.tls_config:
         parser.error("--domain tls requires --tls-config for a disposable test mux")
-    output = (args.output or Path(tempfile.mkdtemp(prefix="vtabs-scenarios-"))).resolve()
+    output = (args.output or Path(tempfile.mkdtemp(prefix="dot-term-scenarios-"))).resolve()
     output.mkdir(parents=True, exist_ok=True)
     report = {
         "domain": args.domain,
-        "boundary": "GUI state samples and vtabs actions; OS drag smoothness, GPU presentation and physical key latency require visual/profiling checks",
+        "boundary": "GUI state samples and dot-term actions; OS drag smoothness, GPU presentation and physical key latency require visual/profiling checks",
     }
     probe = Probe(
         output / "gui",
@@ -489,7 +493,7 @@ def main():
             report["edges"] = edge_scenarios(probe)
         if not args.geometry_only:
             report["features"] = feature_scenarios(probe)
-        report["vtabs_samples"] = len(probe.samples)
+        report["dot_term_samples"] = len(probe.samples)
     except BaseException as error:
         report["error"] = str(error)
         raise
@@ -504,7 +508,7 @@ def main():
             None,
             args.domain,
             args.ssh_config,
-            vtabs=False,
+            dot_term=False,
             capture=args.capture,
             server=args.mux_server,
             chrome=args.chrome,
@@ -518,7 +522,7 @@ def main():
             common = set(report["geometry"]["resize_steps"]) & set(
                 report["stock_geometry"]["resize_steps"]
             )
-            assert len(common) >= 5, "insufficient matching vtabs/stock resize samples"
+            assert len(common) >= 5, "insufficient matching dot-term/stock resize samples"
             for step in common:
                 assert (
                     report["geometry"]["resize_steps"][step]
@@ -529,7 +533,7 @@ def main():
         finally:
             baseline.close()
             (output / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    print("vtabs scenarios passed")
+    print("dot-term scenarios passed")
 
 
 if __name__ == "__main__":

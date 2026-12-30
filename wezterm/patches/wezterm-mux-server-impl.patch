@@ -11,19 +11,19 @@ index 03f975668065cf6c43cf8c0a3ea678f510141384..b95acc2816fc8d49474c32f5bf002ed1
  url.workspace = true
  wezterm-client.workspace = true
 diff --git a/wezterm-mux-server-impl/src/lib.rs b/wezterm-mux-server-impl/src/lib.rs
-index bc0b6968a101ab827af15c23ba076d694fe864c6..0d154a0cf300511ed38a34fc854035c2c5fa01e9 100644
+index bc0b6968a101ab827af15c23ba076d694fe864c6..667c54f2574d4e4a39dd8d8b8ad6639c73abc0d9 100644
 --- a/wezterm-mux-server-impl/src/lib.rs
 +++ b/wezterm-mux-server-impl/src/lib.rs
-@@ -9,6 +9,7 @@ pub mod dispatch;
+@@ -6,6 +6,7 @@ use std::sync::Arc;
+ use wezterm_client::domain::{ClientDomain, ClientDomainConfig};
+ 
+ pub mod dispatch;
++mod dot_term;
  pub mod local;
  pub mod pki;
  pub mod sessionhandler;
-+mod vtabs;
- 
- fn client_domains(config: &config::ConfigHandle) -> Vec<ClientDomainConfig> {
-     let mut domains = vec![];
 diff --git a/wezterm-mux-server-impl/src/sessionhandler.rs b/wezterm-mux-server-impl/src/sessionhandler.rs
-index 5dc535f86152d991641661ca9a5dc568755885e4..845f31c393e9a68e40a97a0b06345e3d9482c59e 100644
+index 5dc535f86152d991641661ca9a5dc568755885e4..f89be3637d1ff4a289a661a5ae16e3566a254486 100644
 --- a/wezterm-mux-server-impl/src/sessionhandler.rs
 +++ b/wezterm-mux-server-impl/src/sessionhandler.rs
 @@ -44,6 +44,8 @@ pub(crate) struct PerPane {
@@ -81,7 +81,7 @@ index 5dc535f86152d991641661ca9a5dc568755885e4..845f31c393e9a68e40a97a0b06345e3d
 +            | Pdu::SpawnBesidePane(_)
 +            | Pdu::FindAdoptablePanes(_)
 +            | Pdu::SendKeyDownIfBusy(_)) => {
-+                crate::vtabs::schedule(pdu, send_response, self.client_id.clone())
++                crate::dot_term::schedule(pdu, send_response, self.client_id.clone())
 +            }
              Pdu::SetWindowWorkspace(SetWindowWorkspace {
                  window_id,
@@ -92,7 +92,7 @@ index 5dc535f86152d991641661ca9a5dc568755885e4..845f31c393e9a68e40a97a0b06345e3d
  
 -            Pdu::SpawnV2(spawn) => {
 +            Pdu::SpawnV2(mut spawn) => {
-+                crate::vtabs::rebase_relayed(&mut spawn);
++                crate::dot_term::rebase_relayed(&mut spawn);
                  let client_id = self.client_id.clone();
                  spawn_into_main_thread(async move {
                      schedule_domain_spawn_v2(spawn, send_response, client_id);
@@ -116,5 +116,5 @@ index 5dc535f86152d991641661ca9a5dc568755885e4..845f31c393e9a68e40a97a0b06345e3d
  }
 +
 +#[cfg(all(test, unix))]
-+#[path = "../tests/vtabs/user_vars.rs"]
++#[path = "../tests/dot_term/user_vars.rs"]
 +mod user_vars_tests;

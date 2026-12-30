@@ -9,8 +9,8 @@ use crate::input::{EditResult, Key, Modifiers, TextEditor};
 use crate::intent::UiIntent;
 use crate::overlays::{FormKind, MenuItem, Overlay};
 use crate::settings::{SettingTarget, managed_in_lua};
+use dot_term_core::{Intent, Model, SettingKind, Settings};
 use serde_json::Value;
-use vtabs_core::{Intent, Model, SettingKind, Settings};
 
 impl SidebarUi {
     pub fn chord_label(&self) -> fn(&str) -> String {

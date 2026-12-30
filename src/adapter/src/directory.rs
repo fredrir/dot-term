@@ -1,5 +1,5 @@
+use dot_term_app::{core, ui::ForeignTab};
 use std::{cell::RefCell, collections::BTreeMap};
-use vtabs_app::{core, ui::ForeignTab};
 
 #[derive(Clone, Debug)]
 pub struct DetachedTab {

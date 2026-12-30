@@ -1,5 +1,5 @@
 [package]
-name              = "vtabs-core"
+name              = "dot-term-core"
 version.workspace = true
 edition.workspace = true
 autotests         = false

@@ -2,7 +2,7 @@ pub(crate) mod settings_page;
 pub(crate) mod sidebar;
 
 use crate::icons;
-use vtabs_core::{Tab, TabTitle};
+use dot_term_core::{Tab, TabTitle};
 
 pub(crate) fn spans_machines(tab: &Tab) -> bool {
     let mut glyphs = tab

@@ -1,4 +1,4 @@
--- Generated from vtabs-core; edit the Rust types.
+-- Generated from dot-term-core; edit the Rust types.
 ---@meta
 
 ---@alias TabsShortcut 'settings'|'tabs'|'commands'|'tab_actions'|'space_actions'|'quick_terminal'|'rail'|'new_tab'|'close'|'refresh'|'tab_1'|'tab_2'|'tab_3'|'tab_4'|'tab_5'|'tab_6'|'tab_7'|'tab_8'|'tab_9'|'next_tab'|'previous_tab'|'rename_tab'|'pin_tab'|'move_tab_top'|'move_tab_bottom'|'move_tab_space'|'move_tab_folder'|'move_tab_window'|'close_tabs_below'|'close_other_tabs'|'return_tab_auto'|'create_space'|'rename_space'|'edit_space_icon'|'edit_space_accent'|'edit_space_rules'|'move_space_up'|'move_space_down'|'delete_space'|'toggle_space'|'space_1'|'space_2'|'space_3'|'space_4'|'space_5'|'space_6'|'space_7'|'space_8'|'space_9'|'new_folder'|'new_tab_in_folder'|'toggle_folder'|'rename_folder'|'move_folder_up'|'move_folder_down'|'delete_folder'|'reset_settings'|'previous_space'|'next_space'
@@ -62,7 +62,7 @@
 ---@field local_glyph_color? string Local machine glyph; null follows the tab text
 ---@field distro_colors? table<'arch'|'ubuntu'|'debian'|'fedora'|'nixos'|'alpine'|'centos'|'rhel'|'opensuse'|'manjaro'|'raspbian'|'gentoo'|'freebsd'|'linux'|'macos'|'windows'|'remote', string> Remote glyph colors by os-release ID, `remote` when unknown
 
---- Argument to `vtabs.action` and `wezterm.vtabs.dispatch`.
+--- Argument to `dot_term.action` and `wezterm.dot_term.dispatch`.
 ---@alias TabsAction TabsUiAction|TabsIntent
 
 --- Pixels, or a string with a `px`, `%`, `pt` or `cell` unit, read like WezTerm's `window_padding`.
@@ -176,7 +176,7 @@
 ---@field top? integer
 ---@field width? integer
 
---- Sidebar surfaces opened by `vtabs.action`, besides domain intents.
+--- Sidebar surfaces opened by `dot_term.action`, besides domain intents.
 ---@alias TabsUiAction 'settings'|'create_space'|'navigator'|'tab_actions'|'space_actions'|'quick_terminal'|'retry_storage'|{ QuickTerminal: TabsQuickProgram }
 
 --- Input to the window-level `theme` and `footer` hooks.
@@ -208,7 +208,7 @@
 ---@field spaces? TabsSpace[] Owned by this config; listed before spaces created in the UI
 ---@field templates? TabsSpaceTemplate[] Dynamic spaces derived from tab metadata
 ---@field hooks? TabsHooks
----@field settings_file? string File the settings UI writes; default `wezterm.config_dir .. "/vtabs_settings.lua"`
+---@field settings_file? string File the settings UI writes; default `wezterm.config_dir .. "/dot_term_settings.lua"`
 
 --- Module returned by `plugin/init.lua`.
 ---@class TabsPlugin

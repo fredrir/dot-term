@@ -6,7 +6,7 @@ import os
 from collections.abc import Mapping
 from pathlib import Path
 
-SESSION_PREFIXES = ("WEZTERM_", "WEZ_VTABS_", "TMUX", "XDG_SESSION")
+SESSION_PREFIXES = ("WEZTERM_", "DOT_TERM_", "TMUX", "XDG_SESSION")
 SESSION_KEYS = frozenset(
     {
         "DISPLAY",

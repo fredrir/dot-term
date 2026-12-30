@@ -1,10 +1,10 @@
 //! Operations shared by settings rows, editors and reset actions.
 use crate::{SidebarUi, intent::UiIntent};
-use serde_json::{Value, json};
-use vtabs_core::{
+use dot_term_core::{
     Dimension, Intent, Model, SettingDescriptor, SettingKind, Settings, distros, keybinds, padding,
     settings,
 };
+use serde_json::{Value, json};
 
 #[derive(Clone, Copy)]
 pub(crate) enum SettingTarget<'a> {

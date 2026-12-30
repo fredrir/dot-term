@@ -72,7 +72,10 @@ pub fn detect_runtime(explicit: Option<&str>, start: bool) -> Result<String> {
         );
         return Ok(runtime.to_string());
     }
-    for var in ["VTABS_CONTAINER_RUNTIME", "VTABS_TEST_CONTAINER_RUNTIME"] {
+    for var in [
+        "DOT_TERM_CONTAINER_RUNTIME",
+        "DOT_TERM_TEST_CONTAINER_RUNTIME",
+    ] {
         if let Some(runtime) = std::env::var(var).ok().filter(|r| which::which(r).is_ok()) {
             return Ok(runtime);
         }
@@ -155,14 +158,14 @@ pub fn sdk_dir() -> PathBuf {
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| crate::home().join(".cache"))
-        .join("wez-vtabs/sdk")
+        .join("dot-term/sdk")
 }
 
 pub fn builder_image_tag(platform: &Platform) -> String {
     match platform {
-        Platform::Macos => "localhost/wez-vtabs-builder:macos-cross".into(),
+        Platform::Macos => "localhost/dot-term-builder:macos-cross".into(),
         Platform::Linux(distro) => format!(
-            "localhost/wez-vtabs-builder:{}-{}-x86_64",
+            "localhost/dot-term-builder:{}-{}-x86_64",
             distro.name, distro.version
         ),
     }

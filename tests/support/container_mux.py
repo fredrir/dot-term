@@ -39,11 +39,11 @@ class ContainerSshMux:
             else:
                 self.engine_env.pop(key, None)
         self.runtime = (
-            os.environ.get("VTABS_TEST_CONTAINER_RUNTIME")
+            os.environ.get("DOT_TERM_TEST_CONTAINER_RUNTIME")
             or shutil.which("podman")
             or shutil.which("docker")
         )
-        self.name = "wez-vtabs-ssh-" + uuid.uuid4().hex
+        self.name = "dot-term-ssh-" + uuid.uuid4().hex
         self.started = False
         self.run_attempted = False
 
@@ -166,13 +166,13 @@ class ContainerSshMux:
         return domain
 
     def image(self) -> str:
-        image = os.environ.get("VTABS_TEST_SSH_IMAGE")
+        image = os.environ.get("DOT_TERM_TEST_SSH_IMAGE")
         if image is not None:
             self.command("image", "inspect", image)
             return image
         context = self.project / "tests/containers/ssh"
         release = platform.freedesktop_os_release()
-        base = os.environ.get("VTABS_TEST_SSH_BASE")
+        base = os.environ.get("DOT_TERM_TEST_SSH_BASE")
         if base is None:
             distribution = release.get("ID")
             if distribution == "arch":
@@ -181,13 +181,13 @@ class ContainerSshMux:
                 base = f"docker.io/library/{distribution}:{release['VERSION_ID']}"
             else:
                 raise RuntimeError(
-                    "set VTABS_TEST_SSH_BASE to an Arch, Debian, or Ubuntu image compatible with the binaries"
+                    "set DOT_TERM_TEST_SSH_BASE to an Arch, Debian, or Ubuntu image compatible with the binaries"
                 )
         digest = hashlib.sha256(
             base.encode()
             + b"".join((context / name).read_bytes() for name in ("Dockerfile", "entrypoint.sh"))
         ).hexdigest()[:16]
-        image = "localhost/wez-vtabs-ssh:" + digest
+        image = "localhost/dot-term-ssh:" + digest
         if self.command("image", "inspect", image, check=False).returncode:
             result = self.command(
                 "build",

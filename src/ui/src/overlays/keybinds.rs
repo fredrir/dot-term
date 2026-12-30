@@ -5,8 +5,8 @@ use crate::intent::UiIntent;
 use crate::overlays::launcher::{LauncherKind, filter_menu};
 use crate::overlays::{MenuItem, Overlay, next_enabled};
 use crate::settings::managed_in_lua;
+use dot_term_core::{Intent, Model, keybinds};
 use std::collections::BTreeMap;
-use vtabs_core::{Intent, Model, keybinds};
 
 /// The plugin action a keybind launcher edits.
 #[derive(Clone, Debug)]

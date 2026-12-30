@@ -57,8 +57,8 @@ def test_package_assembles_platform_runtime_assets_tool_and_reproducible_source(
         "wezterm",
         "wezterm-mux-server",
         "strip-ansi-escapes",
-        "wez-vtabs-store",
-        "wez-vtabs",
+        "dot-term-store",
+        "dot-term",
     )
     for name in names:
         assert (binaries / executable_name(name)).is_file()
@@ -68,7 +68,7 @@ def test_package_assembles_platform_runtime_assets_tool_and_reproducible_source(
     marker_dir = resources if sys.platform == "darwin" else binaries
     marker = json.loads((marker_dir / "bundle.json").read_text())
     assert (marker_dir / marker["root"]).resolve() == bundle.resolve()
-    assert bundle / marker["tool"] == binaries / executable_name("wez-vtabs")
+    assert bundle / marker["tool"] == binaries / executable_name("dot-term")
     assert marker["mux_digest"] == json.loads((bundle / "build.json").read_text())["mux_digest"]
     assert marker["mux_digest"]
     assert (resources / "licenses/WezTerm-LICENSE.md").is_file()

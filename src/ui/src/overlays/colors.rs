@@ -5,9 +5,9 @@ use crate::input::{Key, Modifiers, TextEditor};
 use crate::intent::UiIntent;
 use crate::overlays::{FormKind, Overlay};
 use crate::theme::Theme;
+use dot_term_core::Model;
 use ratatui::style::Color;
 use tachyonfx::{color_from_hsv, color_to_hsv};
-use vtabs_core::Model;
 
 // Light, vivid and deep shades, ordered by hue with a neutral column.
 pub(crate) const PALETTE: [u32; 30] = [

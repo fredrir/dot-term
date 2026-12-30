@@ -11,7 +11,7 @@ use wezterm_term::color::{ColorAttribute, ColorPalette};
 use window::{color::LinearRgba, WindowOps};
 
 use crate::customglyph::{BlockAlpha, BlockCoord, Poly, PolyCommand, PolyStyle};
-const VTABS_UI_ZINDEX: i8 = 5;
+const DOT_TERM_UI_ZINDEX: i8 = 5;
 
 #[derive(Default)]
 pub(super) struct RenderCache {
@@ -46,7 +46,7 @@ impl RenderCache {
     }
 }
 
-fn vtabs_inset_bounds(mut bounds: Bounds, inset: f32, square: bool) -> Bounds {
+fn dot_term_inset_bounds(mut bounds: Bounds, inset: f32, square: bool) -> Bounds {
     let inset = if inset.is_finite() { inset.max(0.) } else { 0. };
     if square {
         let side = bounds.width.min(bounds.height).max(0.);
@@ -78,7 +78,7 @@ impl RowCache {
         Rc::ptr_eq(&self.line, line) && self.centered_ranges == centered_ranges
     }
 }
-fn vtabs_caret_rect(
+fn dot_term_caret_rect(
     geometry: Geometry,
     offset: (f32, f32),
     caret: (usize, usize),
@@ -146,7 +146,7 @@ const FRAME_BOTTOM_RIGHT: &[Poly] = &[Poly {
 }];
 
 impl TermWindow {
-    pub(in crate::termwindow) fn paint_vtabs_rounded_fill(
+    pub(in crate::termwindow) fn paint_dot_term_rounded_fill(
         &self,
         layers: &mut TripleLayerQuadAllocator,
         rect: Bounds,
@@ -223,7 +223,7 @@ impl TermWindow {
         }
         Ok(())
     }
-    fn paint_vtabs_frame(
+    fn paint_dot_term_frame(
         &self,
         layers: &mut TripleLayerQuadAllocator,
         content: Bounds,
@@ -250,7 +250,7 @@ impl TermWindow {
             .max(0.)
             .min(width / 2.)
             .min(height / 2.);
-        let radius = (Self::vtabs_frame_gutter_impl(dpi) - edge)
+        let radius = (Self::dot_term_frame_gutter_impl(dpi) - edge)
             .max(0.)
             .min((width / 2. - edge).max(0.))
             .min((height / 2. - edge).max(0.));
@@ -289,31 +289,31 @@ impl TermWindow {
         }
         Ok(())
     }
-    pub fn paint_vtabs_ui(&mut self) -> anyhow::Result<()> {
-        let geometry = self.vtabs_geometry();
+    pub fn paint_dot_term_ui(&mut self) -> anyhow::Result<()> {
+        let geometry = self.dot_term_geometry();
         // All terminal image, text and background layers remain below the frame and popovers.
         let layer = self
             .render_state
             .as_ref()
             .unwrap()
-            .layer_for_zindex(VTABS_UI_ZINDEX)?;
+            .layer_for_zindex(DOT_TERM_UI_ZINDEX)?;
         let mut layers = layer.quad_allocator();
         let Some(mut ui) = self.ui_host.take() else {
             return Ok(());
         };
-        let result = self.paint_vtabs_surface(&mut ui, &mut layers, geometry);
+        let result = self.paint_dot_term_surface(&mut ui, &mut layers, geometry);
         self.ui_host = Some(ui);
-        self.vtabs_schedule_provider(self.mux_window_id);
+        self.dot_term_schedule_provider(self.mux_window_id);
         result
     }
-    fn paint_vtabs_surface(
+    fn paint_dot_term_surface(
         &mut self,
         ui: &mut UiHost,
         layers: &mut TripleLayerQuadAllocator,
         geometry: Geometry,
     ) -> anyhow::Result<()> {
         let start = Instant::now();
-        self.ensure_vtabs_titlebar(ui, geometry.header_width())?;
+        self.ensure_dot_term_titlebar(ui, geometry.header_width())?;
         if let Some(chrome) = ui.chrome.element() {
             self.render_element(chrome, self.render_state.as_ref().unwrap(), None)?;
         }
@@ -328,14 +328,14 @@ impl TermWindow {
             bounds.x + bounds.width - self.dimensions.pixel_width as f32 / 2.,
             bounds.y + bounds.height - self.dimensions.pixel_height as f32 / 2.,
         );
-        self.paint_vtabs_backgrounds(ui, layers, geometry, &palette)?;
-        self.paint_vtabs_primitives(ui, layers, geometry, bounds, clip)?;
-        self.paint_vtabs_rows(ui, layers, geometry, bounds, clip, &palette)?;
-        self.place_vtabs_caret(ui, geometry);
+        self.paint_dot_term_backgrounds(ui, layers, geometry, &palette)?;
+        self.paint_dot_term_primitives(ui, layers, geometry, bounds, clip)?;
+        self.paint_dot_term_rows(ui, layers, geometry, bounds, clip, &palette)?;
+        self.place_dot_term_caret(ui, geometry);
         metrics::histogram!("ui_host.paint").record(start.elapsed());
         Ok(())
     }
-    fn paint_vtabs_backgrounds(
+    fn paint_dot_term_backgrounds(
         &self,
         ui: &UiHost,
         layers: &mut TripleLayerQuadAllocator,
@@ -353,7 +353,7 @@ impl TermWindow {
                 })
             })
             .unwrap_or(palette.background.to_linear());
-        if self.vtabs_integrated_macos() {
+        if self.dot_term_integrated_macos() {
             let border = self.get_os_border();
             self.filled_rectangle(
                 layers,
@@ -362,7 +362,7 @@ impl TermWindow {
                     border.left.get() as f32,
                     border.top.get() as f32,
                     geometry.header_width(),
-                    self.vtabs_titlebar_height(),
+                    self.dot_term_titlebar_height(),
                 ),
                 background,
             )?;
@@ -381,7 +381,7 @@ impl TermWindow {
                 page,
             )?;
         }
-        self.paint_vtabs_frame(layers, geometry.content, background)?;
+        self.paint_dot_term_frame(layers, geometry.content, background)?;
         // Transient surfaces leave the terminal visible beneath their own rounded shapes.
         let sidebar = geometry.ui_bounds(false);
         self.filled_rectangle(
@@ -392,7 +392,7 @@ impl TermWindow {
         )?;
         Ok(())
     }
-    fn paint_vtabs_primitives(
+    fn paint_dot_term_primitives(
         &self,
         ui: &mut UiHost,
         layers: &mut TripleLayerQuadAllocator,
@@ -432,9 +432,9 @@ impl TermWindow {
                     height: primitive.bounds.height * geometry.cell_height,
                 };
                 let scale = geometry.dpi / 96.;
-                let rect = vtabs_inset_bounds(rect, primitive.inset * scale, primitive.square);
+                let rect = dot_term_inset_bounds(rect, primitive.inset * scale, primitive.square);
                 let mut quads = HeapQuadAllocator::default();
-                self.paint_vtabs_rounded_fill(
+                self.paint_dot_term_rounded_fill(
                     &mut TripleLayerQuadAllocator::Heap(&mut quads),
                     rect,
                     primitive.radius * scale,
@@ -459,7 +459,7 @@ impl TermWindow {
         }
         Ok(())
     }
-    fn paint_vtabs_rows(
+    fn paint_dot_term_rows(
         &self,
         ui: &mut UiHost,
         layers: &mut TripleLayerQuadAllocator,
@@ -579,7 +579,7 @@ impl TermWindow {
         }
         Ok(())
     }
-    fn place_vtabs_caret(&self, ui: &UiHost, geometry: Geometry) {
+    fn place_dot_term_caret(&self, ui: &UiHost, geometry: Geometry) {
         if !ui.provider.keyboard_focus() {
             return;
         }
@@ -597,7 +597,7 @@ impl TermWindow {
             offset.1 += geometry.cell_height / 2.;
         }
         let whole_window = ui.provider.content_page() || ui.provider.overlay_surface();
-        if let Some(rect) = vtabs_caret_rect(geometry, offset, caret, whole_window) {
+        if let Some(rect) = dot_term_caret_rect(geometry, offset, caret, whole_window) {
             window.set_text_cursor_position(rect);
         }
     }

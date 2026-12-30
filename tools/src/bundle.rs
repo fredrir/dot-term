@@ -56,7 +56,7 @@ pub fn binary_dir(bundle: &Path) -> PathBuf {
 }
 
 pub fn tool_path(bundle: &Path) -> PathBuf {
-    binary_dir(bundle).join(executable_name("wez-vtabs"))
+    binary_dir(bundle).join(executable_name("dot-term"))
 }
 
 pub fn hash_file(path: &Path) -> Result<String> {
@@ -175,9 +175,9 @@ fn metadata(bundle: &Path) -> Result<BuildMetadata> {
     ensure!(metadata.capability == 1, "bundle metadata incompatible");
     state::safe_id(&metadata.id)?;
     ensure!(
-        metadata.target == env!("WEZ_VTABS_TARGET"),
+        metadata.target == env!("DOT_TERM_TARGET"),
         "bundle target mismatch: expected {}, found {}",
-        env!("WEZ_VTABS_TARGET"),
+        env!("DOT_TERM_TARGET"),
         metadata.target
     );
     Ok(metadata)
@@ -215,7 +215,7 @@ pub fn verify(bundle: &Path) -> Result<BuildMetadata> {
         "bundle checksum mismatch: contents or permissions changed"
     );
     let binaries = match metadata.role {
-        Role::Desktop => ["wezterm-gui", "wez-vtabs-store"],
+        Role::Desktop => ["wezterm-gui", "dot-term-store"],
         Role::Mux => ["wezterm", "wezterm-mux-server"],
     };
     for required in binaries
@@ -375,7 +375,7 @@ fn package_from(
         metadata.role == Role::Desktop || cfg!(target_os = "linux"),
         "mux bundles are Linux-only"
     );
-    let name = format!("wez-vtabs-{}", state::safe_id(&metadata.id)?);
+    let name = format!("dot-term-{}", state::safe_id(&metadata.id)?);
     fs::create_dir_all(output)?;
     let destination = output.join(name);
     if destination.exists() {
@@ -522,12 +522,12 @@ fn package_from(
         (
             &resources,
             "../../..",
-            "WezTerm.app/Contents/MacOS/wez-vtabs",
+            "WezTerm.app/Contents/MacOS/dot-term",
         )
     } else if cfg!(windows) {
-        (&bindir, ".", "wez-vtabs.exe")
+        (&bindir, ".", "dot-term.exe")
     } else {
-        (&bindir, "..", "bin/wez-vtabs")
+        (&bindir, "..", "bin/dot-term")
     };
     state::write_json(
         &marker_dir.join("bundle.json"),

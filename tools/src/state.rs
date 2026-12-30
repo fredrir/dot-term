@@ -67,7 +67,7 @@ impl Role {
                 "wezterm",
                 "wezterm-mux-server",
                 "strip-ansi-escapes",
-                "wez-vtabs-store",
+                "dot-term-store",
             ],
             Role::Mux => &["wezterm", "wezterm-mux-server"],
         }

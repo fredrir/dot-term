@@ -12,7 +12,7 @@ impl Database {
             .unwrap()
             .as_nanos();
         Self(std::env::temp_dir().join(format!(
-            "vtabs-tabs-{}-{epoch}-{sequence}.sqlite",
+            "dot-term-tabs-{}-{epoch}-{sequence}.sqlite",
             std::process::id()
         )))
     }

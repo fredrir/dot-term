@@ -4,9 +4,9 @@ use crate::element::ElementId;
 use crate::events::{DropTarget, Press};
 use crate::input::{Key, Modifiers, UiInput};
 use crate::overlays::{FormKind, MenuItem, Overlay};
+use dot_term_core::{HostTab, Intent, Model, TabPane};
 use ratatui::layout::Rect;
 use std::time::Duration;
-use vtabs_core::{HostTab, Intent, Model, TabPane};
 
 fn model() -> Model {
     let mut model = Model::default();

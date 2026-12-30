@@ -12,11 +12,11 @@ extern "C" {}
 
 /// Development builds reopen where the last one closed.
 pub(super) fn restore_dev_frame(window: id) {
-    if std::env::var_os("WEZ_VTABS_DEV").is_none() {
+    if std::env::var_os("DOT_TERM_DEV").is_none() {
         return;
     }
     unsafe {
-        let autosave_name = *nsstring("vtabs-dev");
+        let autosave_name = *nsstring("dot-term-dev");
         let _: bool = msg_send![window, setFrameUsingName: autosave_name];
         let _: bool = msg_send![window, setFrameAutosaveName: autosave_name];
     }

@@ -540,5 +540,5 @@ struct Vertex { @builtin(position) position: vec4<f32>, @location(0) uv: vec2<f3
 "#;
 
 #[cfg(test)]
-#[path = "../../../tests/vtabs/terminal_blur.rs"]
-mod vtabs_tests;
+#[path = "../../../tests/dot_term/terminal_blur.rs"]
+mod dot_term_tests;

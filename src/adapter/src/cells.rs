@@ -1,5 +1,6 @@
 //! Ratatui cells become Termwiz lines without terminal output or full-row reconversion.
 use crate::termwindow::ui_host::{Geometry, Surface};
+use dot_term_app::ui::FrameUpdate;
 use ratatui::{
     buffer::{Buffer, Cell as UiCell, CellWidth},
     style::{Color, Modifier},
@@ -10,7 +11,6 @@ use termwiz::{
     color::{ColorAttribute, RgbColor},
     surface::Line,
 };
-use vtabs_app::ui::FrameUpdate;
 
 /// Applies the row-major `changed_cells` diff; unchanged rows keep their Rc identity and quads.
 pub fn update(surface: &mut Surface, buffer: &Buffer, frame: &FrameUpdate, geometry: Geometry) {

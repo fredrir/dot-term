@@ -1,6 +1,6 @@
 //! The provider boundary: snapshots, commands and rendered surfaces.
 use super::{Bounds, Geometry, Reservation};
-pub use crate::vtabs::{Message, SpawnContext};
+pub use crate::dot_term::{Message, SpawnContext};
 use config::keyassignment::SpawnCommand;
 use mux::tab::TabId;
 use std::{

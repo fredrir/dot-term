@@ -62,7 +62,7 @@ impl UiHost {
     pub fn new(window_id: usize) -> Self {
         let mut host = Self {
             terminal: Default::default(),
-            provider: crate::vtabs::create(window_id),
+            provider: crate::dot_term::create(window_id),
             projection: Projection::default(),
             dirty: true,
             needs_commit: true,
@@ -129,34 +129,34 @@ impl UiHost {
 }
 
 impl TermWindow {
-    fn vtabs_host_mut(&mut self, window_id: usize) -> Option<&mut UiHost> {
+    fn dot_term_host_mut(&mut self, window_id: usize) -> Option<&mut UiHost> {
         if window_id == self.mux_window_id {
             self.ui_host.as_mut()
         } else {
-            self.vtabs_suspended.get_mut(&window_id)
+            self.dot_term_suspended.get_mut(&window_id)
         }
     }
-    pub fn vtabs_begin_paint(&mut self) {
-        self.vtabs_sync();
+    pub fn dot_term_begin_paint(&mut self) {
+        self.dot_term_sync();
         self.resize_terminal_overlay();
-        self.update_vtabs_drag_exclusion();
-        self.update_vtabs_title_buttons();
+        self.update_dot_term_drag_exclusion();
+        self.update_dot_term_title_buttons();
     }
-    pub fn vtabs_empty(&self) -> bool {
+    pub fn dot_term_empty(&self) -> bool {
         self.ui_host
             .as_ref()
             .map_or(false, |ui| !ui.dirty && ui.projection.active.is_none())
     }
-    pub fn vtabs_content_hidden(&self) -> bool {
+    pub fn dot_term_content_hidden(&self) -> bool {
         self.ui_host
             .as_ref()
             .is_some_and(|ui| ui.provider.content_page())
-            || (self.vtabs_empty()
+            || (self.dot_term_empty()
                 && !Mux::get()
                     .get_active_tab_for_window(self.mux_window_id)
                     .map_or(false, |tab| self.tab_state(tab.tab_id()).overlay.is_some()))
     }
-    pub fn vtabs_bell(&mut self, pane_id: usize) {
+    pub fn dot_term_bell(&mut self, pane_id: usize) {
         if let Some((_, window, tab)) = Mux::get().resolve_pane_id(pane_id) {
             if window == self.mux_window_id {
                 if let Some(ui) = self.ui_host.as_mut() {
@@ -166,24 +166,24 @@ impl TermWindow {
             }
         }
     }
-    pub fn vtabs_mark_dirty(&mut self) {
+    pub fn dot_term_mark_dirty(&mut self) {
         if let Some(ui) = self.ui_host.as_mut() {
             ui.dirty = true;
         }
     }
-    pub fn vtabs_refresh(&mut self) {
-        self.vtabs_mark_dirty();
-        self.vtabs_sync();
+    pub fn dot_term_refresh(&mut self) {
+        self.dot_term_mark_dirty();
+        self.dot_term_sync();
     }
     /// Shows a tab by window index, bypassing the sidebar's visible order.
-    pub fn vtabs_show_tab_idx(&mut self, tab_idx: usize) {
+    pub fn dot_term_show_tab_idx(&mut self, tab_idx: usize) {
         if let Some(mut window) = Mux::get().get_window_mut(self.mux_window_id) {
             window.remember_and_set_active_tab_idx(tab_idx);
         }
-        self.vtabs_refresh();
+        self.dot_term_refresh();
     }
-    pub fn vtabs_sync(&mut self) {
-        let before = self.vtabs_reservation();
+    pub fn dot_term_sync(&mut self) {
+        let before = self.dot_term_reservation();
         let Some(mut ui) = self.ui_host.take() else {
             return;
         };
@@ -255,12 +255,12 @@ impl TermWindow {
         }
         self.ui_host = Some(ui);
         self.sync_terminal_overlay_space();
-        self.vtabs_commands(commands);
-        self.vtabs_schedule_provider(self.mux_window_id);
-        self.vtabs_apply_reservation(before);
+        self.dot_term_commands(commands);
+        self.dot_term_schedule_provider(self.mux_window_id);
+        self.dot_term_apply_reservation(before);
     }
     /// Tabs in the sidebar's visible order; None only without a mux window.
-    pub fn vtabs_tab_information(&self) -> Option<Vec<TabInformation>> {
+    pub fn dot_term_tab_information(&self) -> Option<Vec<TabInformation>> {
         let mux = Mux::get();
         let window = mux.get_window(self.mux_window_id)?;
         let Some(ui) = self.ui_host.as_ref() else {
@@ -294,7 +294,7 @@ impl TermWindow {
         Some(tabs.collect())
     }
     /// Tabs that arrived before subscribing missed TabAddedToWindow; they adopt this size.
-    pub fn vtabs_adopt_tab_sizes(&self) {
+    pub fn dot_term_adopt_tab_sizes(&self) {
         if let Some(window) = Mux::get().get_window(self.mux_window_id) {
             for tab in window.iter_tabs() {
                 if tab.get_size() != self.terminal_size {
@@ -304,40 +304,40 @@ impl TermWindow {
         }
     }
     /// The newly shown mux window adopts this layout; hosts of closed windows end.
-    pub fn vtabs_switched_window(&mut self, window: &window::Window) {
+    pub fn dot_term_switched_window(&mut self, window: &window::Window) {
         let mux = Mux::get();
         let closed = self
-            .vtabs_suspended
+            .dot_term_suspended
             .extract_if(|id, _| mux.get_window(*id).is_none());
         for (_, ui) in closed {
             ui.shutdown();
         }
-        self.vtabs_sync();
+        self.dot_term_sync();
         self.apply_dimensions(&self.dimensions.clone(), None, window);
     }
-    pub fn vtabs_shutdown(&mut self) {
+    pub fn dot_term_shutdown(&mut self) {
         if let Some(ui) = self.ui_host.take() {
             ui.shutdown();
         }
-        for (_, ui) in self.vtabs_suspended.drain() {
+        for (_, ui) in self.dot_term_suspended.drain() {
             ui.shutdown();
         }
     }
     /// Returns true when upstream must not handle the notification.
-    pub fn vtabs_notif(&mut self, notif: &TermWindowNotif) -> bool {
+    pub fn dot_term_notif(&mut self, notif: &TermWindowNotif) -> bool {
         match notif {
             TermWindowNotif::MuxNotification(notification) => {
                 if !matches!(
                     notification,
                     MuxNotification::PaneOutput(_) | MuxNotification::TabResized(_)
                 ) {
-                    self.vtabs_mark_dirty();
+                    self.dot_term_mark_dirty();
                 }
                 match notification {
                     MuxNotification::Alert {
                         alert: wezterm_term::Alert::Bell,
                         pane_id,
-                    } => self.vtabs_bell(*pane_id),
+                    } => self.dot_term_bell(*pane_id),
                     // The window owns content dimensions; new tabs adopt them without resizing it.
                     MuxNotification::TabAddedToWindow { tab_id, .. } => {
                         if let Some(tab) = Mux::get().get_tab(*tab_id) {
@@ -347,7 +347,7 @@ impl TermWindow {
                     }
                     MuxNotification::TabResized(_) => return true,
                     MuxNotification::WindowRemoved(window_id) => {
-                        if let Some(ui) = self.vtabs_suspended.remove(window_id) {
+                        if let Some(ui) = self.dot_term_suspended.remove(window_id) {
                             ui.shutdown();
                         }
                     }
@@ -360,10 +360,10 @@ impl TermWindow {
                     ui.provider.suspend();
                     ui.provider.input(Input::Focus(false));
                     ui.dirty = true;
-                    self.vtabs_suspended.insert(self.mux_window_id, ui);
+                    self.dot_term_suspended.insert(self.mux_window_id, ui);
                 }
                 self.ui_host = Some(
-                    self.vtabs_suspended
+                    self.dot_term_suspended
                         .remove(window_id)
                         .unwrap_or_else(|| UiHost::new(*window_id)),
                 );

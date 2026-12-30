@@ -85,13 +85,13 @@ fn context(cli: &Cli) -> Result<Context> {
         })
         .map(PathBuf::from)
         .unwrap_or_else(|| home().join(".cache"))
-        .join("wez-vtabs")
+        .join("dot-term")
     }))?;
     let install = absolute(
         cli.install_root
             .clone()
             .or_else(|| managed.map(|(_, install)| install))
-            .unwrap_or_else(|| data_home().join("wez-vtabs")),
+            .unwrap_or_else(|| data_home().join("dot-term")),
     )?;
     let runner = process::Runner::new(
         &cache,
@@ -127,7 +127,7 @@ fn context(cli: &Cli) -> Result<Context> {
         role: state::Role::default(),
         triple: None,
     };
-    ctx.runner.metadata("context",&json!({"root":ctx.root,"cache":ctx.cache,"install":ctx.install,"profile":ctx.profile,"offline":ctx.offline,"jobs":ctx.jobs,"target":env!("WEZ_VTABS_TARGET")}))?;
+    ctx.runner.metadata("context",&json!({"root":ctx.root,"cache":ctx.cache,"install":ctx.install,"profile":ctx.profile,"offline":ctx.offline,"jobs":ctx.jobs,"target":env!("DOT_TERM_TARGET")}))?;
     Ok(ctx)
 }
 
@@ -388,7 +388,7 @@ fn dispatch(ctx: &Context, cli: &Cli) -> Result<(Value, i32)> {
 
 fn execute() -> Result<i32> {
     clap_complete::CompleteEnv::with_factory(Cli::command)
-        .var("WEZ_VTABS_COMPLETE")
+        .var("DOT_TERM_COMPLETE")
         .complete();
     let cli = Cli::parse();
     let ctx = context(&cli)?;
@@ -453,7 +453,7 @@ fn execute() -> Result<i32> {
             if cli.json {
                 println!("{}", json!({"error":format!("{error:#}"),"report":report}));
             }
-            eprintln!("wez-vtabs: {error:#}\nreport: {}", report.display());
+            eprintln!("dot-term: {error:#}\nreport: {}", report.display());
             if cli.timings {
                 eprintln!("{}", ctx.runner.timings());
             }
@@ -466,7 +466,7 @@ fn main() {
     let status = match execute() {
         Ok(status) => status,
         Err(error) => {
-            eprintln!("wez-vtabs: {error:#}");
+            eprintln!("dot-term: {error:#}");
             1
         }
     };

@@ -12,9 +12,11 @@ from tests.support.probe import Probe
 
 @pytest.fixture(scope="session")
 def wezterm_binaries(pytestconfig):
-    directory = pytestconfig.getoption("--wezterm-bin-dir") or os.environ.get("VTABS_TEST_BIN")
+    directory = pytestconfig.getoption("--wezterm-bin-dir") or os.environ.get("DOT_TERM_TEST_BIN")
     if not directory:
-        pytest.fail("tests require --wezterm-bin-dir or VTABS_TEST_BIN; they never build WezTerm")
+        pytest.fail(
+            "tests require --wezterm-bin-dir or DOT_TERM_TEST_BIN; they never build WezTerm"
+        )
     directory = Path(directory).resolve()
     suffix = ".exe" if os.name == "nt" else ""
     binaries = {
@@ -23,7 +25,7 @@ def wezterm_binaries(pytestconfig):
             "wezterm-gui",
             "wezterm",
             "wezterm-mux-server",
-            "wez-vtabs-store",
+            "dot-term-store",
             "strip-ansi-escapes",
         )
     }
@@ -47,7 +49,7 @@ def probe_factory(wezterm_binaries, headless_display, tmp_path):
         probe = Probe(
             tmp_path / name,
             wezterm_binaries["wezterm-gui"],
-            wezterm_binaries["wez-vtabs-store"],
+            wezterm_binaries["dot-term-store"],
             domain,
             server=wezterm_binaries["wezterm-mux-server"],
             display=headless_display,

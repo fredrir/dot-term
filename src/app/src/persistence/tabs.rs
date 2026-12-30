@@ -1,7 +1,7 @@
+use dot_term_core::{Error, Intent, Model, TabId, TabIdentity};
+use dot_term_store::{Key, Scope};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
-use vtabs_core::{Error, Intent, Model, TabId, TabIdentity};
-use vtabs_store::{Key, Scope};
 
 pub(super) const FIELDS: [&str; 4] = ["space", "manual", "pinned", "folder"];
 

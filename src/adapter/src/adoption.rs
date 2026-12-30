@@ -1,6 +1,6 @@
 //! Unadopted remote panes for the tab search, asked of the mux that owns the window's layout.
 use super::{Message, WindowEndpoint};
-use vtabs_app::{core, ui};
+use dot_term_app::{core, ui};
 
 /// Answers with an `adoptable` message naming `search`, so a later search drops it.
 pub fn find(endpoint: WindowEndpoint, search: u64) {

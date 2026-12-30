@@ -155,7 +155,7 @@ class GuiInput:
     def start_input_capture(self):
         self.focus_terminal()
         self.text(
-            r'printf "\033[2J\033[HWorkspace ready\n\n"; stty -echo -icanon min 1 time 0; cat > "$WEZ_VTABS_SCENARIO/physical-input.bin"'
+            r'printf "\033[2J\033[HWorkspace ready\n\n"; stty -echo -icanon min 1 time 0; cat > "$DOT_TERM_SCENARIO/physical-input.bin"'
         )
         self.key("Return")
         path = self.probe.root / "physical-input.bin"

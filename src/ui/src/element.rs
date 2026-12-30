@@ -1,4 +1,4 @@
-use vtabs_core::{Model, PaneId, SpaceId, TabId};
+use dot_term_core::{Model, PaneId, SpaceId, TabId};
 
 /// A model entity referenced by an interaction, independent of its visual control.
 #[derive(Clone, Copy, Debug)]

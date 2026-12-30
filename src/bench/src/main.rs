@@ -1,5 +1,5 @@
 use divan::{AllocProfiler, Bencher};
-use vtabs_core::{Folder, HostTab, LaunchSpec, Model};
+use dot_term_core::{Folder, HostTab, LaunchSpec, Model};
 
 #[global_allocator]
 static ALLOC: AllocProfiler = AllocProfiler::system();
@@ -56,7 +56,7 @@ fn fixture(count: usize, folder_count: usize) -> (Model, Vec<HostTab>) {
 
 mod core {
     use super::*;
-    use vtabs_core::Intent;
+    use dot_term_core::Intent;
 
     const TABS: &[usize] = &[100, 1000];
 
@@ -105,8 +105,8 @@ mod core {
 
 mod ui {
     use super::*;
+    use dot_term_ui::{ElementId, Rect, SidebarUi, UiInput};
     use std::time::Duration;
-    use vtabs_ui::{ElementId, Rect, SidebarUi, UiInput};
 
     const TABS: &[usize] = &[50, 1000, 5000];
     const AREA: Rect = Rect::new(0, 0, 40, 60);
@@ -194,8 +194,8 @@ mod ui {
 
 mod store {
     use super::*;
+    use dot_term_store::{Key, Operation, Request, Scope, sqlite};
     use std::path::Path;
-    use vtabs_store::{Key, Operation, Request, Scope, sqlite};
 
     fn puts(records: usize, size: usize) -> impl Iterator<Item = Operation> {
         (0..records).map(move |id| Operation::Put {

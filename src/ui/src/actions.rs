@@ -3,7 +3,7 @@ use crate::element::{ElementId, EntityRef};
 use crate::input::{Key, Modifiers};
 use crate::intent::{HostAction, UiIntent};
 use crate::overlays::{FormKind, MenuItem, Overlay};
-use vtabs_core::{Intent, Model, PaneId, RailMode, SpaceId, TabId};
+use dot_term_core::{Intent, Model, PaneId, RailMode, SpaceId, TabId};
 
 #[derive(Clone, Debug)]
 pub(crate) enum Action {

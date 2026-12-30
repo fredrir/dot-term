@@ -1,5 +1,5 @@
+use dot_term_core::{Settings, keybinds};
 use serde_json::json;
-use vtabs_core::{Settings, keybinds};
 
 #[test]
 fn overrides_replace_defaults_and_allow_multiple_or_no_bindings() {

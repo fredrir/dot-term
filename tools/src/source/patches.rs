@@ -21,7 +21,7 @@ const TOOL_MANAGED: &[&str] = &[
     "Cargo.toml",
     "Cargo.lock",
     "wezterm-gui/Cargo.toml",
-    "wezterm-gui/src/vtabs",
+    "wezterm-gui/src/dot_term",
 ];
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -250,7 +250,7 @@ fn stage_adapter(root: &Path, worktree: &Path) -> Result<()> {
         .get("dependencies")
         .and_then(toml_edit::Item::as_table)
         .context("adapter dependency section missing")?;
-    sync_directory(&adapter, &gui.join("src/vtabs"))?;
+    sync_directory(&adapter, &gui.join("src/dot_term"))?;
     let manifest = gui.join("Cargo.toml");
     let original = fs::read_to_string(&manifest)?;
     let mut document = original

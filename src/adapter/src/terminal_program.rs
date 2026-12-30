@@ -68,7 +68,7 @@ fn border(text: &str) -> Result<TerminalBorder, String> {
 }
 
 fn padding(padding: &core::WindowPadding) -> TerminalPadding {
-    use vtabs_app::core::padding::Unit;
+    use dot_term_app::core::padding::Unit;
     let side = |side: &Option<core::Dimension>| {
         let (amount, unit) = side.as_ref()?.parse()?;
         Some(match unit {

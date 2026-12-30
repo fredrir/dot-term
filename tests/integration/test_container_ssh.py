@@ -19,7 +19,7 @@ def test_container_ssh_mux_domain(
         probe = Probe(
             tmp_path / "ssh",
             wezterm_binaries["wezterm-gui"],
-            wezterm_binaries["wez-vtabs-store"],
+            wezterm_binaries["dot-term-store"],
             "ssh",
             ssh_config=domain,
             server=wezterm_binaries["wezterm-mux-server"],

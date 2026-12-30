@@ -34,7 +34,7 @@ pub enum Message {
     Managed(Result<(), String>),
     Store {
         request_id: u64,
-        result: Result<vtabs_store::Response, String>,
+        result: Result<dot_term_store::Response, String>,
     },
     Action(core::Action),
     Adoptable {

@@ -1,4 +1,4 @@
-use vtabs_core::{Managed, Model, Space, SpaceTemplate};
+use dot_term_core::{Managed, Model, Space, SpaceTemplate};
 
 /// The plugin-owned Lua file: its last known content and whether a UI edit awaits writing.
 #[derive(Default)]

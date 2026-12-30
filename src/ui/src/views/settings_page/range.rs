@@ -1,5 +1,5 @@
+use dot_term_core::{Model, SettingKind, settings};
 use serde_json::{Value, json};
-use vtabs_core::{Model, SettingKind, settings};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Range {

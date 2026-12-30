@@ -30,7 +30,7 @@ impl Managed {
         let value =
             json!({"settings": self.settings, "spaces": spaces, "templates": self.templates});
         format!(
-            "-- Managed by vertical-tabs: the settings UI rewrites this file.\n\
+            "-- Managed by dot-term: the settings UI rewrites this file.\n\
              -- Edit freely; values set in apply_to_config take precedence.\n\
              ---@type TabsManaged\nreturn {}\n",
             lua::source(&value, 7)

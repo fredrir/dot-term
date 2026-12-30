@@ -3,7 +3,7 @@ use super::*;
 
 impl Adapter {
     pub(super) fn host_command(&mut self, command: core::HostCommand) {
-        use vtabs_app::core::HostCommand as C;
+        use dot_term_app::core::HostCommand as C;
         match command {
             C::Activate(id) => self.commands.push(Command::Activate(id as usize)),
             C::Close(id) => self.commands.push(Command::Close(id as usize, false)),

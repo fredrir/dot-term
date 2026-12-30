@@ -19,16 +19,16 @@ from tests.support.process import spawn_logged, stop_process
 CONFIG = r"""
 local wezterm = require 'wezterm'
 local cfg = wezterm.config_builder()
-local root = os.getenv('WEZ_VTABS_SCENARIO')
-local identity = os.getenv('WEZ_VTABS_SCENARIO_ID')
-local has_vtabs = os.getenv('WEZ_VTABS_SCENARIO_ENABLED') == '1'
+local root = os.getenv('DOT_TERM_SCENARIO')
+local identity = os.getenv('DOT_TERM_SCENARIO_ID')
+local has_dot_term = os.getenv('DOT_TERM_SCENARIO_ENABLED') == '1'
 local hook_calls = {title=0,routing=0,filter=0,theme=0,footer=0}
 cfg.default_prog = wezterm.target_triple:find('windows') and {'cmd.exe'} or {'/bin/sh'}
-cfg.initial_cols = tonumber(os.getenv('WEZ_VTABS_SCENARIO_COLS')) or 100
-cfg.initial_rows = tonumber(os.getenv('WEZ_VTABS_SCENARIO_ROWS')) or 32
+cfg.initial_cols = tonumber(os.getenv('DOT_TERM_SCENARIO_COLS')) or 100
+cfg.initial_rows = tonumber(os.getenv('DOT_TERM_SCENARIO_ROWS')) or 32
 cfg.window_padding = {left=0,right=0,top=0,bottom=0}
 cfg.window_decorations = 'RESIZE'
-if os.getenv('WEZ_VTABS_SCENARIO_CHROME') == '1' then
+if os.getenv('DOT_TERM_SCENARIO_CHROME') == '1' then
   cfg.window_decorations = 'INTEGRATED_BUTTONS|RESIZE'
   cfg.window_padding = {left=7,right=9,top=5,bottom=11}
 end
@@ -43,12 +43,12 @@ cfg.keys = {}
 for i=1,9 do
   table.insert(cfg.keys,{key=tostring(i),mods='SUPER',action=wezterm.action.ActivateTab(i-1)})
 end
-if has_vtabs then
-  local plugin = assert(loadfile(os.getenv('WEZ_VTABS_PLUGIN')))()
+if has_dot_term then
+  local plugin = assert(loadfile(os.getenv('DOT_TERM_PLUGIN')))()
   local options={profile=identity,settings={confirm_close=false}}
-  if os.getenv('WEZ_VTABS_SCENARIO_EFFECTS') ~= '1' then options.settings.animations=false end
-  if os.getenv('WEZ_VTABS_SCENARIO_HOOKS') == '1' then
-    options.spaces={{id='home',name='Home',rules={{fields={{'process',{'wez-vtabs-scenario-unused-process'}}}}}}}
+  if os.getenv('DOT_TERM_SCENARIO_EFFECTS') ~= '1' then options.settings.animations=false end
+  if os.getenv('DOT_TERM_SCENARIO_HOOKS') == '1' then
+    options.spaces={{id='home',name='Home',rules={{fields={{'process',{'dot-term-scenario-unused-process'}}}}}}}
     options.hooks={
       title=function(tab) hook_calls.title=hook_calls.title+1; return tab.title end,
       routing=function(tab) hook_calls.routing=hook_calls.routing+1; return nil end,
@@ -59,14 +59,14 @@ if has_vtabs then
   end
   plugin.apply_to_config(cfg,options)
 end
-if os.getenv('WEZ_VTABS_SCENARIO_DOMAIN') == 'unix' then
+if os.getenv('DOT_TERM_SCENARIO_DOMAIN') == 'unix' then
   cfg.unix_domains={{name='scenario-unix',socket_path=root..'/mux.sock',no_serve_automatically=true}}
-elseif os.getenv('WEZ_VTABS_SCENARIO_DOMAIN') == 'ssh' then
+elseif os.getenv('DOT_TERM_SCENARIO_DOMAIN') == 'ssh' then
   local f=assert(io.open(root..'/ssh.json','r'))
   local domain=wezterm.json_parse(f:read('*a')); f:close()
   domain.name='scenario-ssh'; domain.multiplexing='WezTerm'
   cfg.ssh_domains={domain}
-elseif os.getenv('WEZ_VTABS_SCENARIO_DOMAIN') == 'tls' then
+elseif os.getenv('DOT_TERM_SCENARIO_DOMAIN') == 'tls' then
   local f=assert(io.open(root..'/tls.json','r'))
   local domain=wezterm.json_parse(f:read('*a')); f:close()
   domain.name='scenario-tls'
@@ -94,9 +94,9 @@ local function execute(window,pane,command)
     elseif value.name=='zoom' then action=wezterm.action.TogglePaneZoomState
     elseif value.name=='close' then action=wezterm.action.CloseCurrentTab({confirm=false})
     elseif value.name=='quit' then action=wezterm.action.QuitApplication
-    else error('unknown vtabs action') end
+    else error('unknown dot-term action') end
     window:perform_action(action,pane)
-  elseif command.kind=='intent' then wezterm.vtabs.dispatch(window,command.value)
+  elseif command.kind=='intent' then wezterm.dot_term.dispatch(window,command.value)
   elseif command.kind=='resize' then
     current_step=command.step or 0; requested=command.value
     window:set_inner_size(command.value.width,command.value.height)
@@ -135,7 +135,7 @@ sample=function(window)
         execute(window,pane,command)
       end
     end
-    local state=has_vtabs and wezterm.vtabs.inspect(window) or {}
+    local state=has_dot_term and wezterm.dot_term.inspect(window) or {}
     state.window=id
     state.hook_calls=hook_calls
     state.mux_window=window:mux_window():window_id()
@@ -184,7 +184,7 @@ class Probe:
         helper,
         domain,
         ssh_config=None,
-        vtabs=True,
+        dot_term=True,
         capture=False,
         server=None,
         chrome=False,
@@ -197,13 +197,13 @@ class Probe:
         display=None,
         extra_lua="",
     ):
-        self.root, self.gui, self.vtabs = root, gui, vtabs
+        self.root, self.gui, self.dot_term = root, gui, dot_term
         self.display = display or HeadlessDisplay(root / "display")
         self.owns_display = display is None
         self.domain = domain
         self.resize_rounds = resize_rounds
         self.capture_enabled = capture
-        self.identity = "vtabs-" + uuid.uuid4().hex
+        self.identity = "dot-term-" + uuid.uuid4().hex
         self.processes, self.samples, self.latest = [], [], {}
         self.offset, self.pending, self.command_id, self.window = 0, "", 0, None
         root.mkdir(parents=True)
@@ -222,26 +222,26 @@ class Probe:
         self.env = clean_env(self.display.env) | xdg_tree(root)
         self.env.update(
             {
-                "WEZ_VTABS_DB": str(root / "state.sqlite"),
-                "WEZ_VTABS_SCENARIO": str(root),
-                "WEZ_VTABS_SCENARIO_ID": self.identity,
-                "WEZ_VTABS_SCENARIO_ENABLED": "1" if vtabs else "0",
-                "WEZ_VTABS_SCENARIO_DOMAIN": domain,
+                "DOT_TERM_DB": str(root / "state.sqlite"),
+                "DOT_TERM_SCENARIO": str(root),
+                "DOT_TERM_SCENARIO_ID": self.identity,
+                "DOT_TERM_SCENARIO_ENABLED": "1" if dot_term else "0",
+                "DOT_TERM_SCENARIO_DOMAIN": domain,
             }
         )
-        self.env["WEZ_VTABS_PLUGIN"] = str(Path(__file__).resolve().parents[2] / "plugin/init.lua")
-        self.env["WEZ_VTABS_SCENARIO_CHROME"] = "1" if chrome else "0"
-        self.env["WEZ_VTABS_SCENARIO_HOOKS"] = "1" if hooks else "0"
-        self.env["WEZ_VTABS_SCENARIO_EFFECTS"] = "1" if effects else "0"
+        self.env["DOT_TERM_PLUGIN"] = str(Path(__file__).resolve().parents[2] / "plugin/init.lua")
+        self.env["DOT_TERM_SCENARIO_CHROME"] = "1" if chrome else "0"
+        self.env["DOT_TERM_SCENARIO_HOOKS"] = "1" if hooks else "0"
+        self.env["DOT_TERM_SCENARIO_EFFECTS"] = "1" if effects else "0"
         if trace_mux:
             self.env["WEZTERM_LOG"] = (
                 "warn,wezterm_client=trace,wezterm_mux_server_impl=trace,wezterm_gui::termwindow::resize=trace"
             )
         if initial_size:
-            self.env["WEZ_VTABS_SCENARIO_COLS"] = str(initial_size["cols"])
-            self.env["WEZ_VTABS_SCENARIO_ROWS"] = str(initial_size["rows"])
+            self.env["DOT_TERM_SCENARIO_COLS"] = str(initial_size["cols"])
+            self.env["DOT_TERM_SCENARIO_ROWS"] = str(initial_size["rows"])
         if helper:
-            self.env["WEZ_VTABS_STORE"] = str(helper)
+            self.env["DOT_TERM_STORE"] = str(helper)
         if ssh_config:
             (root / "ssh.json").write_text(ssh_config.read_text(encoding="utf-8"), encoding="utf-8")
         if tls_config:
@@ -293,7 +293,7 @@ class Probe:
         self.wait(
             lambda state: (
                 bool(state.get("tabs"))
-                and (not self.vtabs or state.get("sidebar", {}).get("width", 0) > 0)
+                and (not self.dot_term or state.get("sidebar", {}).get("width", 0) > 0)
             )
         )
         self.sample_for(0.7)

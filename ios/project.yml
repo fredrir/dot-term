@@ -1,4 +1,4 @@
-name: Vtabs
+name: DotTerm
 options:
   createIntermediateGroups: true
   deploymentTarget:
@@ -21,13 +21,13 @@ packages:
     url: https://github.com/apple/swift-nio-transport-services
     from: 1.28.1
 targets:
-  Vtabs:
+  DotTerm:
     type: application
     platform: iOS
     sources:
       - path: App
     dependencies:
-      - framework: .build/VtabsMobile.xcframework
+      - framework: .build/DotTermMobile.xcframework
         embed: false
       - package: swift-nio
         product: NIOCore
@@ -52,7 +52,7 @@ targets:
           - UIInterfaceOrientationLandscapeRight
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.fredrir.vtabs
+        PRODUCT_BUNDLE_IDENTIFIER: com.fredrir.dot-term
         TARGETED_DEVICE_FAMILY: "1"
         MARKETING_VERSION: 0.1.0
         CURRENT_PROJECT_VERSION: 1

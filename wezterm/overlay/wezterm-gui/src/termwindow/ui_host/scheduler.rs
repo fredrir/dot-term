@@ -38,11 +38,11 @@ impl ProviderDeadline {
 }
 
 impl TermWindow {
-    pub(super) fn vtabs_schedule_provider(&mut self, window_id: usize) {
+    pub(super) fn dot_term_schedule_provider(&mut self, window_id: usize) {
         let Some(window) = self.window.clone() else {
             return;
         };
-        let Some(ui) = self.vtabs_host_mut(window_id) else {
+        let Some(ui) = self.dot_term_host_mut(window_id) else {
             return;
         };
         let Some((deadline, token)) = ui.deadline.replace(ui.provider.deadline()) else {
@@ -55,11 +55,11 @@ impl TermWindow {
             window.notify(TermWindowNotif::Apply(Box::new(move |tw| {
                 let active = tw.mux_window_id == window_id;
                 let geometry = if active {
-                    tw.vtabs_geometry()
+                    tw.dot_term_geometry()
                 } else {
                     geometry
                 };
-                let Some(ui) = tw.vtabs_host_mut(window_id) else {
+                let Some(ui) = tw.dot_term_host_mut(window_id) else {
                     return;
                 };
                 if !ui.deadline.complete(token) {
@@ -69,17 +69,17 @@ impl TermWindow {
                 // Rendering also advances nonvisual work, such as a debounced write.
                 ui.provider.render(geometry, Instant::now());
                 if active {
-                    tw.vtabs_sync();
+                    tw.dot_term_sync();
                     repaint.invalidate();
                 }
-                tw.vtabs_schedule_provider(window_id);
+                tw.dot_term_schedule_provider(window_id);
             })));
         }));
     }
 }
 
 #[cfg(test)]
-mod vtabs_tests {
+mod dot_term_tests {
     use super::ProviderDeadline;
     use std::time::{Duration, Instant};
 

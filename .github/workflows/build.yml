@@ -1,4 +1,4 @@
-name: VTabs
+name: dot-term
 on:
   push:
     branches: [main, dev]
@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: vtabs-${{ github.event.pull_request.number || github.ref }}
+  group: dot-term-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   build:
@@ -36,14 +36,14 @@ jobs:
         run: |
           import os
           with open(os.environ['GITHUB_ENV'], 'a') as output:
-              output.write('WEZ_VTABS_CACHE=' + os.path.join(os.environ['RUNNER_TEMP'], 'wez-vtabs') + '\n')
+              output.write('DOT_TERM_CACHE=' + os.path.join(os.environ['RUNNER_TEMP'], 'dot-term') + '\n')
       - name: Resolve upstream main
         shell: python
         run: |
           import os, subprocess
           head = subprocess.check_output(['git', 'ls-remote', 'https://github.com/wezterm/wezterm.git', 'refs/heads/main'], text=True).split()[0]
           with open(os.environ['GITHUB_ENV'], 'a') as output:
-              output.write('WEZ_VTABS_UPSTREAM=' + head + '\n')
+              output.write('DOT_TERM_UPSTREAM=' + head + '\n')
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -82,7 +82,7 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: >-
-          cargo xtask check --timings -- --run-container --run-luals --basetemp="$RUNNER_TEMP/vtabs-tests"
+          cargo xtask check --timings -- --run-container --run-luals --basetemp="$RUNNER_TEMP/dot-term-tests"
       - name: Prepare latest main
         run: cargo xtask prepare --timings
       - name: Upstream system dependencies
@@ -97,16 +97,16 @@ jobs:
         with:
           name: gui-test-diagnostics
           path: |
-            ${{ runner.temp }}/vtabs-tests/**/*.log
-            ${{ runner.temp }}/vtabs-tests/**/report.json
-            ${{ runner.temp }}/vtabs-tests/**/result.json
-            ${{ runner.temp }}/vtabs-tests/**/samples.jsonl
-            ${{ runner.temp }}/vtabs-tests/**/*.png
+            ${{ runner.temp }}/dot-term-tests/**/*.log
+            ${{ runner.temp }}/dot-term-tests/**/report.json
+            ${{ runner.temp }}/dot-term-tests/**/result.json
+            ${{ runner.temp }}/dot-term-tests/**/samples.jsonl
+            ${{ runner.temp }}/dot-term-tests/**/*.png
           if-no-files-found: ignore
           retention-days: 7
       - uses: actions/upload-artifact@v7
         with:
-          name: vtabs-${{ runner.os }}
+          name: dot-term-${{ runner.os }}
           path: |
             dist/*.zip
             dist/*.tar.gz
@@ -118,7 +118,7 @@ jobs:
         if: failure() || cancelled()
         with:
           name: tooling-reproduction-${{ runner.os }}
-          path: ${{ env.WEZ_VTABS_CACHE }}/runs/
+          path: ${{ env.DOT_TERM_CACHE }}/runs/
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7

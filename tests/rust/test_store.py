@@ -32,7 +32,7 @@ def request_store(rust_binaries: dict[str, Path], tmp_path: Path, isolated_env: 
     async def request(operations: list[dict]):
         request_id = next(ids)
         result = await run_process(
-            [rust_binaries["wez-vtabs-store"], "--db", tmp_path / "state.sqlite"],
+            [rust_binaries["dot-term-store"], "--db", tmp_path / "state.sqlite"],
             env=isolated_env,
             stdin=json.dumps(
                 {
@@ -134,7 +134,7 @@ async def test_invalid_input_returns_bounded_machine_readable_errors(
     request_id,
 ):
     result = await run_process(
-        [rust_binaries["wez-vtabs-store"], "--db", tmp_path / "state.sqlite"],
+        [rust_binaries["dot-term-store"], "--db", tmp_path / "state.sqlite"],
         env=isolated_env,
         stdin=payload,
     )

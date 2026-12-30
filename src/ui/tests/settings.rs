@@ -1,8 +1,10 @@
+use dot_term_core::{Dimension, HostTab, Intent, Model};
+use dot_term_ui::{
+    ElementId, Key, Modifiers, MouseButton, Rect, SidebarUi, Theme, UiInput, UiIntent,
+};
 use ratatui::style::Color;
 use serde_json::{Value, json};
 use std::time::Duration;
-use vtabs_core::{Dimension, HostTab, Intent, Model};
-use vtabs_ui::{ElementId, Key, Modifiers, MouseButton, Rect, SidebarUi, Theme, UiInput, UiIntent};
 
 fn draw(ui: &mut SidebarUi, model: &Model) {
     ui.render(model, Rect::new(0, 0, 110, 70), Duration::ZERO);
@@ -83,7 +85,7 @@ fn numbers_take_typed_values_in_display_units_and_stay_in_range() {
         ("glyph_size", "90", 0.9),
         ("glyph_size", "250", 1.),
     ] {
-        let (mut ui, model) = settings(vtabs_core::settings::descriptor(key).unwrap().group);
+        let (mut ui, model) = settings(dot_term_core::settings::descriptor(key).unwrap().group);
         click(&mut ui, &model, ElementId::Setting(key.into()));
         assert!(
             ui.text_input_active(),
@@ -244,7 +246,7 @@ fn search_border_takes_none_and_its_other_colors_do_not() {
     }
 }
 
-fn theme(change: impl FnOnce(&mut vtabs_core::Settings)) -> (Theme, vtabs_core::Settings) {
+fn theme(change: impl FnOnce(&mut dot_term_core::Settings)) -> (Theme, dot_term_core::Settings) {
     let mut model = Model::default();
     change(&mut model.settings);
     let mut ui = SidebarUi::new();
@@ -355,7 +357,7 @@ fn color_palette_previews_until_apply_and_cancel_discards() {
     assert!(text.contains("#3b82f6"), "{text}");
     assert_eq!(
         ui.theme().accent,
-        vtabs_ui::Theme::parse_color(&model.settings.accent).unwrap()
+        dot_term_ui::Theme::parse_color(&model.settings.accent).unwrap()
     );
     let intents = click(&mut ui, &model, ElementId::Submit);
     assert_eq!(set(&intents, "accent"), Some(json!("#3b82f6")));
@@ -380,7 +382,7 @@ fn color_reset_and_original_restore_the_right_values() {
             "theme",
             "accent",
             "#112233",
-            json!(vtabs_core::Settings::default().accent),
+            json!(dot_term_core::Settings::default().accent),
         ),
         (
             "quick_terminal",
@@ -593,7 +595,7 @@ fn wheel_scrolls_the_list_without_changing_the_selection() {
         short
             .hit_regions()
             .iter()
-            .any(|hit| hit.id == ElementId::Scrollbar(vtabs_ui::ScrollArea::Settings))
+            .any(|hit| hit.id == ElementId::Scrollbar(dot_term_ui::ScrollArea::Settings))
     );
     let page = rect(&short, &ElementId::Setting(top[1].clone()));
     short.event(&model, UiInput::key(Key::Down));
@@ -743,7 +745,7 @@ fn remote_glyph_rows_edit_and_reset_one_entry_of_distro_colors() {
         .insert("remote".into(), "#ffffff".into());
     ui.event(&model, UiInput::key(Key::Up));
     let intents = ui.event(&model, UiInput::key(Key::Backspace));
-    let mut expected = vtabs_core::distros::defaults();
+    let mut expected = dot_term_core::distros::defaults();
     expected.insert("arch".into(), "#000000".into());
     assert_eq!(set(&intents, "distro_colors"), Some(json!(expected)));
 }
@@ -829,7 +831,7 @@ fn tab_title_follows_its_source_unless_renamed_and_glyphs_can_hide() {
     assert!(titled("process_and_directory").contains("nvim ~/notes"));
     assert!(
         row(&|model: &mut Model| {
-            model.settings.tab_title = vtabs_core::TabTitle::Process;
+            model.settings.tab_title = dot_term_core::TabTitle::Process;
             model.tabs.get_mut(&1).unwrap().title_override = Some("renamed".into());
         })
         .contains("renamed")
@@ -1037,7 +1039,7 @@ fn settings_tab_stays_out_of_pinned_tabs() {
 
 #[test]
 fn every_shortcut_appears_once_in_its_category_keybinds_and_all() {
-    for field in vtabs_core::keybinds::DESCRIPTORS {
+    for field in dot_term_core::keybinds::DESCRIPTORS {
         for category in [field.group, "keybinds", "all"] {
             let (mut ui, model) = settings(category);
             click(&mut ui, &model, ElementId::SettingsSearch);

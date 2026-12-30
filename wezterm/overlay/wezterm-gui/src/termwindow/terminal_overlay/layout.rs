@@ -155,7 +155,7 @@ impl TermWindow {
 
     fn terminal_overlay_layout_of(&self, size: (f32, f32)) -> Layout {
         Layout::new(
-            self.vtabs_geometry().ui_bounds(true),
+            self.dot_term_geometry().ui_bounds(true),
             size,
             &self.terminal_overlay_edges(),
             (
@@ -270,7 +270,7 @@ impl TermWindow {
         let Some(ui) = &self.ui_host else {
             return;
         };
-        let bounds = self.vtabs_geometry().ui_bounds(true);
+        let bounds = self.dot_term_geometry().ui_bounds(true);
         let drawn = self.terminal_overlay_drawn();
         let (frame, inner) = (drawn.layout.frame, drawn.layout.inner);
         let metrics = &self.render_metrics.cell_size;

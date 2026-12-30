@@ -360,9 +360,9 @@ fn adopt_into(
 }
 
 #[cfg(test)]
-#[path = "../../tests/vtabs/spawn.rs"]
-mod vtabs_spawn_tests;
+#[path = "../../tests/dot_term/spawn.rs"]
+mod dot_term_spawn_tests;
 
 #[cfg(test)]
-#[path = "../../tests/vtabs/session.rs"]
-mod vtabs_session_tests;
+#[path = "../../tests/dot_term/session.rs"]
+mod dot_term_session_tests;

@@ -21,7 +21,7 @@ APPLE_TEAM_ID=TEAM just ios install "DEVICE"
 | `just ios install DEVICE` | Builds, signs and installs; registers the iPhone with the Apple team |
 | `just ios stage` | Copies `cache/worktree` to `ios/.build/wezterm` and applies `ios/patches` |
 | `just ios core` | Rust core, Swift bindings and XCFramework |
-| `just ios project` | `Vtabs.xcodeproj` |
+| `just ios project` | `DotTerm.xcodeproj` |
 | `just ios test` | Core tests |
 
 | Path | Value |

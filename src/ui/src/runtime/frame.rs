@@ -7,12 +7,12 @@ use crate::overlays::{Overlay, dialog, menu};
 use crate::runtime::canvas::Canvas;
 use crate::runtime::motion;
 use crate::views::sidebar::SidebarProps;
+use dot_term_core::Model;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::widgets::{Block, Widget};
 use std::time::Duration;
 use tachyonfx::{Interpolatable, Interpolation};
-use vtabs_core::Model;
 
 #[cfg(test)]
 #[path = "../../tests/targets.rs"]
@@ -49,7 +49,7 @@ pub(crate) struct Frame {
     pub dirty: bool,
     pub last: Duration,
     pub now: Duration,
-    pub last_rail: Option<vtabs_core::RailMode>,
+    pub last_rail: Option<dot_term_core::RailMode>,
 }
 
 impl Default for Frame {
@@ -107,7 +107,7 @@ impl SidebarUi {
                 && !self.is_modal()
                 && !area.is_empty()
             {
-                let direction = if model.settings.side == vtabs_core::Side::Right {
+                let direction = if model.settings.side == dot_term_core::Side::Right {
                     0.15
                 } else {
                     -0.15
@@ -290,7 +290,7 @@ impl SidebarUi {
             .sidebar_columns
             .unwrap_or(area.width)
             .min(area.width);
-        let right = model.settings.side == vtabs_core::Side::Right;
+        let right = model.settings.side == dot_term_core::Side::Right;
         let sidebar = if area.width > width {
             let x = if right { area.right() - width } else { area.x };
             Rect::new(x, area.y, width, area.height)

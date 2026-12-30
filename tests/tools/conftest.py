@@ -91,7 +91,7 @@ def tools_sandbox(tools_binary: Path, isolated_env: dict[str, str], tmp_path: Pa
     write_file(root, "Cargo.toml", '[workspace]\nmembers = []\nresolver = "2"\n')
     write_file(root, "Cargo.lock", "version = 4\n")
     write_file(root, "tools/Cargo.toml", '[package]\nname = "tools"\nversion = "0.1.0"\n')
-    for name, directory in (("vtabs-app", "app"), ("vtabs-store", "store")):
+    for name, directory in (("dot-term-app", "app"), ("dot-term-store", "store")):
         write_file(
             root,
             f"src/{directory}/Cargo.toml",
@@ -101,10 +101,10 @@ def tools_sandbox(tools_binary: Path, isolated_env: dict[str, str], tmp_path: Pa
     write_file(
         root,
         "src/adapter/Cargo.toml",
-        '[package]\nname = "vtabs-adapter"\nversion = "0.1.0"\n'
+        '[package]\nname = "dot-term-adapter"\nversion = "0.1.0"\n'
         "[dependencies]\n"
-        'vtabs-app = { path = "../app", default-features = false }\n'
-        'vtabs-store = { path = "../store", default-features = false }\n'
+        'dot-term-app = { path = "../app", default-features = false }\n'
+        'dot-term-store = { path = "../store", default-features = false }\n'
         'ratatui = { version = "0.30.2", default-features = false }\n'
         'unicode-width = "0.2"\n',
     )
@@ -120,7 +120,7 @@ def tools_sandbox(tools_binary: Path, isolated_env: dict[str, str], tmp_path: Pa
         root=root,
         cache=tmp_path / "cache",
         install=tmp_path / "install",
-        env={**isolated_env, "WEZ_VTABS_PROJECT_URL": str(root)},
+        env={**isolated_env, "DOT_TERM_PROJECT_URL": str(root)},
     )
 
 
@@ -173,7 +173,7 @@ def local_upstream(tools_sandbox: ToolSandbox, tmp_path: Path) -> tuple[Path, st
             "--- a/patch-target.txt\n+++ b/patch-target.txt\n@@ -1 +1 @@\n"
             f"-{before}\n+{after}\n",
         )
-    tools_sandbox.env["WEZ_VTABS_UPSTREAM_URL"] = str(root)
+    tools_sandbox.env["DOT_TERM_UPSTREAM_URL"] = str(root)
     return root, revision
 
 
@@ -222,7 +222,7 @@ def recording_cargo(tools_sandbox: ToolSandbox, tmp_path: Path) -> Path:
         "    for index, argument in enumerate(arguments[:-1]):\n"
         "        if argument != '-p': continue\n"
         "        package = arguments[index + 1]\n"
-        "        name = 'wez-vtabs-store' if package == 'vtabs-store' else package\n"
+        "        name = 'dot-term-store' if package == 'dot-term-store' else package\n"
         f"        artifact = pathlib.Path({str(artifacts)!r}) / name\n"
         "        artifact.write_text('#!/bin/sh\\nexit 0\\n')\n"
         "        artifact.chmod(0o755)\n"

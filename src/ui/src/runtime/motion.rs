@@ -1,8 +1,8 @@
 use crate::SidebarUi;
+use dot_term_core::{Model, Settings};
 use ratatui::layout::Rect;
 use std::time::Duration;
 use tachyonfx::{Effect, Interpolation, fx};
-use vtabs_core::{Model, Settings};
 
 pub(crate) const FRAME: Duration = Duration::from_millis(8);
 

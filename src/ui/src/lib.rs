@@ -25,6 +25,7 @@ pub use theme::{Search, Theme};
 pub use views::sidebar::header_fits;
 
 use actions::Action;
+use dot_term_core::{Intent, Model, PaneId, SpaceId, TabId};
 use events::Pointer;
 use overlays::launcher::Launchers;
 use overlays::{FormKind, Menu, MenuItem, Overlay, Overlays};
@@ -39,7 +40,6 @@ use views::{
     settings_page::SettingsPage,
     sidebar::{SettingsPlace, Sidebar},
 };
-use vtabs_core::{Intent, Model, PaneId, SpaceId, TabId};
 
 #[derive(Default)]
 pub struct SidebarUi {

@@ -1,9 +1,9 @@
-use std::time::Duration;
-use vtabs_core::{HostTab, Intent, Model, Tab};
-use vtabs_ui::{
+use dot_term_core::{HostTab, Intent, Model, Tab};
+use dot_term_ui::{
     AdoptablePane, CommandEntry, ElementId, HostAction, Key, Modifiers, MouseButton, Rect,
     SidebarUi, UiInput, UiIntent,
 };
+use std::time::Duration;
 
 fn model() -> Model {
     let mut model = Model::default();

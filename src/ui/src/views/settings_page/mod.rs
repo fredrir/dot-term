@@ -15,12 +15,12 @@ use crate::icons;
 use crate::input::TextEditor;
 use crate::runtime::canvas::Canvas;
 use catalog::CATEGORIES;
+use dot_term_core::Model;
 use editing::Editing;
 use ratatui::layout::{Alignment, Rect};
 use ratatui::style::Modifier;
 use ratatui::text::Line;
 use unicode_width::UnicodeWidthStr;
-use vtabs_core::Model;
 
 pub(crate) struct SettingsPage {
     pub open: bool,

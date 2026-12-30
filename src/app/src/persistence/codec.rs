@@ -1,7 +1,7 @@
+use dot_term_core::{Error, Folder, MAX_FOLDERS, Model, Space};
+use dot_term_store::{Key, Scope};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use vtabs_core::{Error, Folder, MAX_FOLDERS, Model, Space};
-use vtabs_store::{Key, Scope};
 
 /// Application fields within the store's generic entity/field protocol.
 pub(super) enum Field<'a> {

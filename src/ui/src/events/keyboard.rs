@@ -7,7 +7,7 @@ use crate::input::{EditResult, Key, Modifiers};
 use crate::intent::UiIntent;
 use crate::overlays::launcher::LauncherKind;
 use crate::overlays::{Menu, Overlay, next_enabled};
-use vtabs_core::Model;
+use dot_term_core::Model;
 
 impl SidebarUi {
     pub(crate) fn key(

@@ -329,7 +329,7 @@ impl TermWindow {
         };
         let fill = match border {
             Some(color) => {
-                self.paint_vtabs_rounded_fill(layers, layout.panel, radius, color.to_linear())?;
+                self.paint_dot_term_rounded_fill(layers, layout.panel, radius, color.to_linear())?;
                 let edge = scale.round();
                 Bounds {
                     x: layout.panel.x + edge,
@@ -341,7 +341,7 @@ impl TermWindow {
             None => layout.panel,
         };
         let radius = radius - (layout.panel.width - fill.width) / 2.;
-        self.paint_vtabs_rounded_fill(layers, fill, radius, palette.background.to_linear())?;
+        self.paint_dot_term_rounded_fill(layers, fill, radius, palette.background.to_linear())?;
 
         let line = line(&view, &layout, scroll, &palette);
         let gl_state = self.render_state.as_ref().unwrap();
@@ -412,5 +412,5 @@ impl TermWindow {
 }
 
 #[cfg(test)]
-#[path = "../../tests/vtabs/copy_search.rs"]
-mod vtabs_tests;
+#[path = "../../tests/dot_term/copy_search.rs"]
+mod dot_term_tests;

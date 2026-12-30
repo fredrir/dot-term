@@ -16,8 +16,8 @@ use crate::{container, deploy};
 
 const PATH: &str =
     r#"export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH""#;
-const INCOMING: &str = ".cache/wez-vtabs/incoming/bundle";
-const INSTALLED_TOOL: &str = r#""$HOME/.local/bin/wez-vtabs""#;
+const INCOMING: &str = ".cache/dot-term/incoming/bundle";
+const INSTALLED_TOOL: &str = r#""$HOME/.local/bin/dot-term""#;
 const MISSING: &str = "this machine is not in targets.toml; name it with --to";
 
 #[derive(Debug)]
@@ -124,7 +124,7 @@ impl Layout {
             .chars()
             .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
             .collect();
-        Self(format!(".cache/wez-vtabs/remote/{origin}"))
+        Self(format!(".cache/dot-term/remote/{origin}"))
     }
     fn source(&self) -> String {
         format!("{}/source", self.0)
@@ -258,7 +258,7 @@ fn ensure_sdk(ctx: &Context, host: &Host) -> Result<()> {
     };
     let path = PathBuf::from(xcrun("--show-sdk-path")?).canonicalize()?;
     let version = format!("{} {}", xcrun("--show-sdk-version")?, path.display());
-    let directory = ".cache/wez-vtabs/sdk";
+    let directory = ".cache/dot-term/sdk";
     if host
         .capture(ctx, &format!("cat {directory}/version 2>/dev/null || true"))?
         .trim()
@@ -302,7 +302,7 @@ fn ensure_sdk(ctx: &Context, host: &Host) -> Result<()> {
 
 /// `deploy --prebuilt` with the prebuilt's own tool, on the terminal so codesign can prompt.
 fn install_prebuilt(ctx: &Context, request: &Request, prebuilt: &Path) -> Result<i32> {
-    let tool = prebuilt.join("bin/wez-vtabs");
+    let tool = prebuilt.join("bin/dot-term");
     let arguments = request.arguments(false, ["deploy", "--offline", "--prebuilt"]);
     eprintln!(
         "+ {} {} {}",
@@ -323,9 +323,9 @@ fn install_prebuilt(ctx: &Context, request: &Request, prebuilt: &Path) -> Result
 
 fn install(ctx: &Context, host: &Host, target: &Target, prebuilt: bool) -> Result<i32> {
     let (tool, source) = match (&target.platform, prebuilt) {
-        (_, true) => ("bin/wez-vtabs", "--prebuilt"),
-        (Platform::Macos, false) => ("WezTerm.app/Contents/MacOS/wez-vtabs", "--bundle"),
-        (Platform::Linux(_), false) => ("bin/wez-vtabs", "--bundle"),
+        (_, true) => ("bin/dot-term", "--prebuilt"),
+        (Platform::Macos, false) => ("WezTerm.app/Contents/MacOS/dot-term", "--bundle"),
+        (Platform::Linux(_), false) => ("bin/dot-term", "--bundle"),
     };
     // Code signing over SSH needs the login keychain unlocked in this session.
     let unlock = if target.platform == Platform::Macos {

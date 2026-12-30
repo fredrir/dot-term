@@ -7,7 +7,7 @@
 | Tooling | `cargo xtask` uses the `xtask` profile: optimized hashing, incremental rebuilds |
 | GUI | WezTerm renderer with per-crate patches, overlay and the project application |
 | UI | Retained Ratatui text, rounded geometry and finite TachyonFX effects |
-| Persistence | `wez-vtabs-store`; bundled SQLite for runtime state; settings in a Lua file |
+| Persistence | `dot-term-store`; bundled SQLite for runtime state; settings in a Lua file |
 | Lua | Source of truth for settings/spaces, schemars-generated types, semantic hooks |
 
 ```sh
@@ -58,7 +58,7 @@ Recipes invoke `cargo xtask`. Installed launch entries invoke the bundled Rust b
 
 **Targets**
 
-`~/.config/wez-vtabs/targets.toml`; `WEZ_VTABS_TARGETS` overrides the path. Without a file, every command runs locally.
+`~/.config/dot-term/targets.toml`; `DOT_TERM_TARGETS` overrides the path. Without a file, every command runs locally.
 
 ```toml
 on = "archie"
@@ -85,7 +85,7 @@ role = "mux"
 | `on` | Default `--on`; a machine's own `on` overrides it; `on = "archie"` is `local` on archie itself |
 | `host` | SSH host; the entry matching this machine's short hostname is `local` |
 | `platform` | `macos` or `distro[-version]`: `arch`, `ubuntu-26.04`, `debian-13`, `fedora` |
-| `role` | `desktop` (default) or `mux`: `wezterm`, `wezterm-mux-server`, `wez-vtabs`; no app or GUI build |
+| `role` | `desktop` (default) or `mux`: `wezterm`, `wezterm-mux-server`, `dot-term`; no app or GUI build |
 | Unreachable host | `Error: Unreachable (HOST)` before any work |
 | Upstream | `cache/upstream.json` pins every machine to the last deployed revision |
 
@@ -97,16 +97,16 @@ role = "mux"
 | Linux platform on a Mac | Docker Desktop with Rosetta, started in the background when needed |
 | macOS platform on a Linux host | Cross-compiled in a clang/lld container; packaged and signed on the Mac (`--prebuilt`) |
 | `test`/`lint`/`setup` | Sync working tree to `--on`, run there |
-| `status`/`--rollback` | `--to` machine's deployed `~/.local/bin/wez-vtabs` |
+| `status`/`--rollback` | `--to` machine's deployed `~/.local/bin/dot-term` |
 
 | Path | Value |
 | --- | --- |
-| `~/.cache/wez-vtabs/remote/ORIGIN/source` | Synced working tree; `target/` and `.venv/` survive syncs |
-| `~/.cache/wez-vtabs/remote/ORIGIN/cache` | Builder cache for that origin, separate from local checkouts |
-| `~/.cache/wez-vtabs/remote/ORIGIN/out/NAME` | Bundle built for machine `NAME` |
-| `~/.cache/wez-vtabs/incoming/bundle` | Bundle received by a target before `deploy --bundle` |
+| `~/.cache/dot-term/remote/ORIGIN/source` | Synced working tree; `target/` and `.venv/` survive syncs |
+| `~/.cache/dot-term/remote/ORIGIN/cache` | Builder cache for that origin, separate from local checkouts |
+| `~/.cache/dot-term/remote/ORIGIN/out/NAME` | Bundle built for machine `NAME` |
+| `~/.cache/dot-term/incoming/bundle` | Bundle received by a target before `deploy --bundle` |
 | `cache/platforms/PLATFORM` | Container cache: upstream clone, worktree, targets and tool build |
-| `~/.cache/wez-vtabs/sdk` | macOS SDK from the Mac's Xcode; `arm64e.x1` stub slices removed for lld |
+| `~/.cache/dot-term/sdk` | macOS SDK from the Mac's Xcode; `arm64e.x1` stub slices removed for lld |
 | `cache/staging/NAME` | Bundle relayed from the `--on` machine |
 
 **Source boundaries**
@@ -121,7 +121,7 @@ role = "mux"
 | `src/*/tests` | Bodies outside src; `autotests = false` and `#[cfg(test)] #[path]` wiring |
 | `src/adapter/src` | Internal WezTerm API integration; entry point `lib.rs` |
 | `src/adapter/tests` | Unit modules compiled inside `wezterm-gui`; run with `just build` |
-| `src/adapter/Cargo.toml` | `vtabs-adapter` source package; dependencies merged into the GUI manifest |
+| `src/adapter/Cargo.toml` | `dot-term-adapter` source package; dependencies merged into the GUI manifest |
 | `wezterm/patches` | `<crate>.patch` hooks into upstream WezTerm files |
 | `wezterm/overlay` | Project files copied into WezTerm at the same upstream paths |
 | `plugin` | Optional Lua configuration and generated contracts |
@@ -129,12 +129,12 @@ role = "mux"
 | `tests/tools` | pytest tooling behavior through the compiled CLI |
 | `tests` | uv-managed pytest, production process boundaries and isolated scenarios |
 
-`vtabs-store` has no default features. The GUI links protocol types only; the `sqlite` feature builds the helper.
+`dot-term-store` has no default features. The GUI links protocol types only; the `sqlite` feature builds the helper.
 
 ```sh
-cargo test -p vtabs-store --features sqlite
-cargo build --release --locked -p vtabs-store --features sqlite
-cargo run --quiet --locked -p vtabs-core --features schema --bin gen-schema -- json
+cargo test -p dot-term-store --features sqlite
+cargo build --release --locked -p dot-term-store --features sqlite
+cargo run --quiet --locked -p dot-term-core --features schema --bin gen-schema -- json
 ```
 
 **Patches**
@@ -143,7 +143,7 @@ cargo run --quiet --locked -p vtabs-core --features schema --bin gen-schema -- j
 | --- | --- |
 | Patch | `wezterm/patches/<entry>.patch`: one per top-level upstream directory or root file; any order |
 | Overlay | `wezterm/overlay/<path>`, copied to the same upstream path; must not exist upstream |
-| Tool-managed | `Cargo.toml`, `Cargo.lock`, `wezterm-gui/Cargo.toml`, `wezterm-gui/src/vtabs/`; never in `wezterm/` |
+| Tool-managed | `Cargo.toml`, `Cargo.lock`, `wezterm-gui/Cargo.toml`, `wezterm-gui/src/dot_term/`; never in `wezterm/` |
 | Hook edit | Edit `cache/worktree`, then `cargo xtask patch export` |
 | Overlay edit | Edit `wezterm/overlay/<path>`; prepare copies changed files without reapplying patches |
 | Export | Refused if `wezterm/` changed since prepare; the next prepare reuses the worktree |
@@ -154,10 +154,10 @@ cargo run --quiet --locked -p vtabs-core --features schema --bin gen-schema -- j
 
 | Name | Value |
 | --- | --- |
-| `WEZ_VTABS_CACHE` | `$XDG_CACHE_HOME/wez-vtabs`, `~/.cache/wez-vtabs`, or `%LOCALAPPDATA%/wez-vtabs` |
-| `WEZ_VTABS_INSTALL` | `$XDG_DATA_HOME/wez-vtabs`, `~/.local/share/wez-vtabs`, or `%LOCALAPPDATA%/wez-vtabs` |
-| `WEZ_VTABS_APP` | `deploy --app`: `/Applications/WezTerm.app`, or the XDG `org.wezfurlong.wezterm.desktop` entry |
-| `WEZ_VTABS_BIN` | `deploy --bin`: `~/.local/bin` |
+| `DOT_TERM_CACHE` | `$XDG_CACHE_HOME/dot-term`, `~/.cache/dot-term`, or `%LOCALAPPDATA%/dot-term` |
+| `DOT_TERM_INSTALL` | `$XDG_DATA_HOME/dot-term`, `~/.local/share/dot-term`, or `%LOCALAPPDATA%/dot-term` |
+| `DOT_TERM_APP` | `deploy --app`: `/Applications/WezTerm.app`, or the XDG `org.wezfurlong.wezterm.desktop` entry |
+| `DOT_TERM_BIN` | `deploy --bin`: `~/.local/bin` |
 | `cache/upstream` | Tool-owned upstream clone and Cargo target cache |
 | `cache/worktree` | Owned patched checkout; overlay and adapter files synchronize in place |
 | `cache/project` | Installed updater's separate dev-branch checkout; an ownership marker is required before replacement |
@@ -171,16 +171,16 @@ cargo run --quiet --locked -p vtabs-core --features schema --bin gen-schema -- j
 | `cache/runs/ID/run.json` | Invocation, resolved revisions/locks, configuration, command logs and timings |
 | `cache/runs/ID/source` | Project source snapshot for reproduction |
 | `install/previous.json` | Previous active version for rollback |
-| `install/wez-vtabs-launcher` | Stable dispatcher; versioned Rust tools own launch/update behavior |
-| MacOS launch entry | `install/WezTerm VTabs.app` |
+| `install/dot-term-launcher` | Stable dispatcher; versioned Rust tools own launch/update behavior |
+| MacOS launch entry | `install/dot-term.app` |
 | MacOS application | `just deploy` copies the active `WezTerm.app`; a replaced foreign app moves to `install/replaced` |
-| MacOS deploy links | `~/.local/bin` links to `wezterm{,-gui,-mux-server}`, `wez-vtabs{,-store}` and `strip-ansi-escapes` |
+| MacOS deploy links | `~/.local/bin` links to `wezterm{,-gui,-mux-server}`, `dot-term{,-store}` and `strip-ansi-escapes` |
 | MacOS deploy link target | Deployed `WezTerm.app/Contents/MacOS/NAME` |
 | MacOS signing | Keychain `Developer ID Application`, else ad-hoc; helpers as `com.github.wez.wezterm.NAME` |
 | MacOS local network | Consent keyed by real executable path and signing identifier; run binaries from the deployed app |
 | Linux deploy | `~/.local/share/applications/org.wezfurlong.wezterm.desktop` and the same `~/.local/bin` links |
-| Linux launch entry | `install/wez-vtabs` and `install/wez-vtabs.desktop` |
-| Windows launch entry | `install/wez-vtabs.cmd` |
+| Linux launch entry | `install/dot-term` and `install/dot-term.desktop` |
+| Windows launch entry | `install/dot-term.cmd` |
 
 Use the managed launch entry for updates between launches. Versioned application paths identify a particular build. Installed bundles contain their project source; rebuilds require the toolchain. Rust changes require rebuilding; Lua configuration reloads normally.
 
@@ -237,7 +237,7 @@ uv run --locked pytest -n 2 tests/integration --run-gui --run-container \
 | Python tools | pytest, pytest-asyncio, pytest-xdist, Ruff; exact versions in `uv.lock` |
 | Worker count | `-n 2`; each test receives separate state and temporary files |
 | Tools binary | `--tools-bin=PATH`; built once under `target/pytest`, coordinated across workers |
-| Rust binaries | Cached project-only build coordinated across workers; `--rust-bin-dir=PATH` uses supplied `gen-schema` and `wez-vtabs-store` |
+| Rust binaries | Cached project-only build coordinated across workers; `--rust-bin-dir=PATH` uses supplied `gen-schema` and `dot-term-store` |
 | Lua | `lua`; executes `plugin/init.lua` through its public configuration boundary |
 | LuaCATS | `--run-luals`; requires `lua-language-server`; valid and invalid public option examples |
 | Binaries | `--run-gui --wezterm-bin-dir=PATH`; prebuilt GUI, CLI, mux server and storage helper; focused CLI suites use recorded Cargo artifacts when no directory is supplied |
@@ -251,20 +251,20 @@ uv run --locked pytest -n 2 tests/integration --run-gui --run-container \
 | --- | --- |
 | Unit modules | `cargo test --workspace --all-features`; bodies in `src/<crate>/tests` |
 | Process boundary | `tests/rust` exercises the compiled schema generator and storage helper through pytest |
-| Patched WezTerm | `wezterm/overlay/<crate>/tests/vtabs/*.rs`, `window/tests/macos/*.rs`; run with `just build` |
+| Patched WezTerm | `wezterm/overlay/<crate>/tests/dot_term/*.rs`, `window/tests/macos/*.rs`; run with `just build` |
 
 **Extended GUI scenarios**
 
 ```sh
 uv run --locked python -m tests.scenarios.scenarios \
-  --gui /path/to/wezterm-gui --helper /path/to/wez-vtabs-store \
+  --gui /path/to/wezterm-gui --helper /path/to/dot-term-store \
   --workspace --chrome --edge-cases --hooks --effects --capture
 
 uv run --locked python -m tests.scenarios.scenarios \
-  --gui /path/to/wezterm-gui --helper /path/to/wez-vtabs-store --domain unix
+  --gui /path/to/wezterm-gui --helper /path/to/dot-term-store --domain unix
 
 uv run --locked python tests/scenarios/tls_fixture.py --mux-server /path/to/wezterm-mux-server -- \
-  --gui /path/to/wezterm-gui --helper /path/to/wez-vtabs-store --workspace --effects
+  --gui /path/to/wezterm-gui --helper /path/to/dot-term-store --workspace --effects
 ```
 
 | Scenario | Value |
@@ -282,5 +282,5 @@ uv run --locked python tests/scenarios/tls_fixture.py --mux-server /path/to/wezt
 
 | Env | Value |
 | --- | --- |
-| `WEZ_VTABS_STORE` | Explicit helper path; defaults to the GUI executable's sibling |
-| `WEZ_VTABS_DB` | Explicit SQLite path; defaults to the platform local-data directory under `wez-vtabs/state.sqlite` |
+| `DOT_TERM_STORE` | Explicit helper path; defaults to the GUI executable's sibling |
+| `DOT_TERM_DB` | Explicit SQLite path; defaults to the platform local-data directory under `dot-term/state.sqlite` |

@@ -25,7 +25,7 @@ final class DeviceKey {
 
     func authorizedKeysLine() throws -> String {
         let key = String(openSSHPublicKey: try privateKey().publicKey)
-        return "restrict,command=\"\(Self.proxyCommand)\" \(key) vtabs-ios"
+        return "restrict,command=\"\(Self.proxyCommand)\" \(key) dot-term-ios"
     }
 
     #if targetEnvironment(simulator)
@@ -61,7 +61,7 @@ private enum Keychain {
     private static var query: [CFString: Any] {
         [
             kSecClass: kSecClassGenericPassword,
-            kSecAttrService: "com.fredrir.vtabs",
+            kSecAttrService: "com.fredrir.dot-term",
             kSecAttrAccount: "ssh-key",
         ]
     }

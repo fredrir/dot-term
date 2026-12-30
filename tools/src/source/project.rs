@@ -6,11 +6,11 @@ use anyhow::{Result, ensure};
 use super::{git, resolve_commit, validate_ref, verify_origin, verify_ownership, write_ownership};
 use crate::state::{self, Context, ProjectSource};
 
-pub const PROJECT_URL: &str = "https://github.com/fredrir/wezterm-vertical-tabs.git";
+pub const PROJECT_URL: &str = "https://github.com/fredrir/dot-term.git";
 pub const PROJECT_BRANCH: &str = "dev";
 
 pub fn project_url() -> String {
-    std::env::var("WEZ_VTABS_PROJECT_URL").unwrap_or_else(|_| PROJECT_URL.into())
+    std::env::var("DOT_TERM_PROJECT_URL").unwrap_or_else(|_| PROJECT_URL.into())
 }
 
 pub fn source(ctx: &Context) -> Result<ProjectSource> {
@@ -29,7 +29,7 @@ pub fn source(ctx: &Context) -> Result<ProjectSource> {
             "unexpected recorded project source remote"
         );
     }
-    let branch = std::env::var("WEZ_VTABS_PROJECT_BRANCH")
+    let branch = std::env::var("DOT_TERM_PROJECT_BRANCH")
         .ok()
         .filter(|v| !v.is_empty())
         .or_else(|| recorded.and_then(|v| v.get("branch")?.as_str().map(str::to_owned)))
@@ -78,7 +78,7 @@ pub fn refresh(ctx: &Context, branch: &str) -> Result<PathBuf> {
         ensure!(
             !fs::symlink_metadata(&checkout)?.file_type().is_symlink()
                 && verify_ownership(&checkout, &remote)?,
-            "refusing to rewrite an unowned project cache; choose an empty WEZ_VTABS_CACHE"
+            "refusing to rewrite an unowned project cache; choose an empty DOT_TERM_CACHE"
         );
     }
     verify_origin(ctx, &checkout, &remote)?;

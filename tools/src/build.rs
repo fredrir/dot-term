@@ -158,7 +158,7 @@ fn requested_target(ctx: &Context, worktree: &Path) -> Result<Option<String>> {
 }
 
 fn restore_replay(ctx: &Context, worktree: &Path, revision: &str) -> Result<Option<RunReport>> {
-    let Some(path) = std::env::var_os("WEZ_VTABS_REPRO_REPORT") else {
+    let Some(path) = std::env::var_os("DOT_TERM_REPRO_REPORT") else {
         return Ok(None);
     };
     let report: RunReport =
@@ -350,7 +350,7 @@ fn validate_wezterm(
         if library {
             command = command.arg("--lib");
         }
-        let result = ctx.runner.run(command.arg("vtabs"));
+        let result = ctx.runner.run(command.arg("dot_term"));
         preserve_cargo_timings(ctx, target_dir)?;
         result?;
     }
@@ -552,7 +552,7 @@ pub fn build(ctx: &Context) -> Result<BuildMetadata> {
     let mut artifacts = BTreeMap::new();
     // Cargo decides freshness: it sees build-script, toolchain and config inputs the fingerprints miss.
     let compile_stage = ctx.runner.stage("compile");
-    if binaries.contains(&"wez-vtabs-store") {
+    if binaries.contains(&"dot-term-store") {
         let mut helper = cargo(ctx, &ctx.root, &target_dir, "build")
             .args([
                 "--locked",
@@ -560,7 +560,7 @@ pub fn build(ctx: &Context) -> Result<BuildMetadata> {
                 "--manifest-path",
             ])
             .arg(ctx.root.join("Cargo.toml"))
-            .args(["-p", "vtabs-store", "--features", "sqlite"]);
+            .args(["-p", "dot-term-store", "--features", "sqlite"]);
         if let Some(target) = &requested {
             helper = helper.args(["--target", target]);
         }
@@ -576,7 +576,7 @@ pub fn build(ctx: &Context) -> Result<BuildMetadata> {
     if replay.is_some() {
         application = application.arg("--locked");
     }
-    for package in binaries.iter().filter(|name| **name != "wez-vtabs-store") {
+    for package in binaries.iter().filter(|name| **name != "dot-term-store") {
         application = application.args(["-p", package]);
     }
     if let Some(target) = &requested {
@@ -703,17 +703,17 @@ pub fn prebuilt(ctx: &Context, metadata: &BuildMetadata, output: &Path) -> Resul
             "-p",
             "tools",
             "--bin",
-            "wez-vtabs",
+            "dot-term",
             "--target",
             &metadata.target,
         ]);
     let mut tools = BTreeMap::new();
-    collect_artifacts(&ctx.runner.capture(tool)?, &["wez-vtabs"], &mut tools)?;
+    collect_artifacts(&ctx.runner.capture(tool)?, &["dot-term"], &mut tools)?;
     let tool = tools
-        .remove("wez-vtabs")
-        .context("Cargo did not produce wez-vtabs")?;
+        .remove("dot-term")
+        .context("Cargo did not produce dot-term")?;
 
-    let destination = output.join(format!("wez-vtabs-prebuilt-{}", metadata.id));
+    let destination = output.join(format!("dot-term-prebuilt-{}", metadata.id));
     if destination.exists() {
         fs::remove_dir_all(&destination)?;
     }
@@ -726,7 +726,7 @@ pub fn prebuilt(ctx: &Context, metadata: &BuildMetadata, output: &Path) -> Resul
             .artifacts
             .insert(name.clone(), Path::new("bin").join(name));
     }
-    fs::copy(&tool, bin.join("wez-vtabs"))?;
+    fs::copy(&tool, bin.join("dot-term"))?;
     let assets = destination.join("worktree");
     for item in PREBUILT_ASSETS {
         let from = worktree.join(item);
@@ -752,7 +752,7 @@ pub fn prebuilt(ctx: &Context, metadata: &BuildMetadata, output: &Path) -> Resul
     relative.write(&destination)?;
     state::write_json(
         &destination.join("prebuilt.json"),
-        &json!({"tool": "bin/wez-vtabs", "target": metadata.target}),
+        &json!({"tool": "bin/dot-term", "target": metadata.target}),
     )?;
     Ok(destination)
 }

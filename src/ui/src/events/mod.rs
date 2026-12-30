@@ -12,7 +12,7 @@ use crate::actions::Action;
 use crate::input::{MouseButton, UiInput};
 use crate::intent::UiIntent;
 use crate::overlays::{MenuItem, Overlay};
-use vtabs_core::Model;
+use dot_term_core::Model;
 
 impl SidebarUi {
     pub fn event(&mut self, model: &Model, event: UiInput) -> Vec<UiIntent> {

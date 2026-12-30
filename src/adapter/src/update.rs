@@ -58,7 +58,7 @@ fn updater() -> anyhow::Result<Option<(PathBuf, PathBuf, PathBuf)>> {
 }
 
 pub fn schedule() {
-    if std::env::var("WEZ_VTABS_OFFLINE").as_deref() == Ok("1") {
+    if std::env::var("DOT_TERM_OFFLINE").as_deref() == Ok("1") {
         return;
     }
     if SCHEDULED.swap(true, Ordering::Relaxed) {
@@ -88,7 +88,7 @@ pub fn schedule() {
                 .args(["update", "--daily", "--stage-only"])
                 .arg("--project-root")
                 .arg(source)
-                .env("WEZ_VTABS_INSTALL", &install);
+                .env("DOT_TERM_INSTALL", &install);
             #[cfg(windows)]
             {
                 use std::os::windows::process::CommandExt;

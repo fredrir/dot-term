@@ -74,7 +74,7 @@ index df3351365d125f21db6bc987fcbf4d3a61fefe5f..f8416b373a00dcb44ccffcc63396fa52
          move_pane_to_new_tab,
          MovePaneToNewTab,
 diff --git a/wezterm-client/src/domain.rs b/wezterm-client/src/domain.rs
-index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..f98597752b126da98644355dbd0aa08bf24c5660 100644
+index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..3538aa18b2deb7ede45c52501b3ffd6ed179bb18 100644
 --- a/wezterm-client/src/domain.rs
 +++ b/wezterm-client/src/domain.rs
 @@ -17,6 +17,14 @@ use std::collections::{HashMap, HashSet};
@@ -86,8 +86,8 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..f98597752b126da98644355dbd0aa08b
 +mod snapshot;
 +
 +#[cfg(test)]
-+#[path = "../tests/vtabs/windows.rs"]
-+mod vtabs_window_tests;
++#[path = "../tests/dot_term/windows.rs"]
++mod dot_term_window_tests;
 +
  pub struct ClientInner {
      pub client: Client,
@@ -585,7 +585,7 @@ index 3461571fbd0cb8c2e3906de7924df4589c617fbf..e80787bb90ae27df10484faae49d270a
  mod mousestate;
  mod renderable;
 diff --git a/wezterm-client/src/pane/renderable.rs b/wezterm-client/src/pane/renderable.rs
-index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..c0b0c11f24dfb9eb6f5dc652de5752576afcc13a 100644
+index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..46e7f59f00024bb7ba6145de2fc1799fcb9733bf 100644
 --- a/wezterm-client/src/pane/renderable.rs
 +++ b/wezterm-client/src/pane/renderable.rs
 @@ -1,5 +1,6 @@
@@ -644,8 +644,8 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..c0b0c11f24dfb9eb6f5dc652de575257
 +}
 +
 +#[cfg(test)]
-+#[path = "../../tests/vtabs/renderable.rs"]
-+mod vtabs_renderable_tests;
++#[path = "../../tests/dot_term/renderable.rs"]
++mod dot_term_renderable_tests;
 +
  pub struct RenderableInner {
      pub client: Arc<ClientInner>,

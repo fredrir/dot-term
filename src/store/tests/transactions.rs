@@ -19,7 +19,7 @@ impl Database {
             .as_nanos();
         let sequence = NEXT_DATABASE.fetch_add(1, Ordering::Relaxed);
         Self(std::env::temp_dir().join(format!(
-            "vtabs-store-{}-{nonce}-{sequence}.sqlite",
+            "dot-term-store-{}-{nonce}-{sequence}.sqlite",
             std::process::id()
         )))
     }

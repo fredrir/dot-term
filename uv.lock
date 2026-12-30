@@ -142,7 +142,7 @@ wheels = [
 ]
 
 [[package]]
-name = "wezterm-vertical-tabs-tests"
+name = "dot-term-tests"
 version = "0.1.0"
 source = { virtual = "." }
 

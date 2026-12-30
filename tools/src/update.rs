@@ -79,9 +79,9 @@ fn release_manifest(ctx: &Context, location: &str, temporary: &Path) -> Result<R
     );
     state::safe_id(&manifest.id)?;
     ensure!(
-        manifest.target == env!("WEZ_VTABS_TARGET"),
+        manifest.target == env!("DOT_TERM_TARGET"),
         "release target mismatch: expected {}",
-        env!("WEZ_VTABS_TARGET")
+        env!("DOT_TERM_TARGET")
     );
     ensure!(
         is_hex(&manifest.sha256, 64) && is_hex(&manifest.source_digest, 64),
@@ -181,7 +181,7 @@ fn install_release(
 }
 
 pub fn queue_daily_update(bundle: &Path, root: &Path) -> Result<()> {
-    if std::env::var("WEZ_VTABS_OFFLINE").as_deref() == Ok("1") {
+    if std::env::var("DOT_TERM_OFFLINE").as_deref() == Ok("1") {
         return Ok(());
     }
     let previous: Value = state::read_json(&root.join("update.json"))?.unwrap_or_else(|| json!({}));
@@ -197,7 +197,7 @@ pub fn queue_daily_update(bundle: &Path, root: &Path) -> Result<()> {
         .args(["update", "--daily", "--stage-only"])
         .arg("--project-root")
         .arg(bundle.join("source"))
-        .env("WEZ_VTABS_INSTALL", root)
+        .env("DOT_TERM_INSTALL", root)
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log);
@@ -230,7 +230,7 @@ pub fn update(
     let _stage = ctx.runner.stage("update");
     let mut state = json!({"last_attempt":state::now(),"status":"checking"});
     let mut delegate = None;
-    let synced = std::env::var("WEZ_VTABS_UPDATE_SOURCE_SYNCED").as_deref() == Ok("1");
+    let synced = std::env::var("DOT_TERM_UPDATE_SOURCE_SYNCED").as_deref() == Ok("1");
     {
         let _update_lock = Lock::acquire(&ctx.install.join("update.lock"))?;
         let previous: Value =
@@ -308,14 +308,14 @@ pub fn update(
                 // Per-revision output: Windows cannot overwrite a running updater executable.
                 let target = ctx.cache.join("updaters").join(&revision).join("target");
                 let tool = target
-                    .join(env!("WEZ_VTABS_TARGET"))
+                    .join(env!("DOT_TERM_TARGET"))
                     .join("release")
-                    .join(bundle::executable_name("wez-vtabs"));
+                    .join(bundle::executable_name("dot-term"));
                 let mut compile = CommandSpec::new("cargo")
                     .args(["build", "--release", "--locked", "--manifest-path"])
                     .arg(checkout.join("tools/Cargo.toml"))
-                    .args(["--bin", "wez-vtabs"])
-                    .args(["--target", env!("WEZ_VTABS_TARGET")])
+                    .args(["--bin", "dot-term"])
+                    .args(["--target", env!("DOT_TERM_TARGET")])
                     .cwd(&checkout)
                     .env("CARGO_TARGET_DIR", &target);
                 if ctx.offline {
@@ -332,10 +332,10 @@ pub fn update(
                     .arg("--project-root")
                     .arg(&checkout)
                     .cwd(&checkout)
-                    .env("WEZ_VTABS_UPDATE_SOURCE_SYNCED", "1")
-                    .env("WEZ_VTABS_PROJECT_BRANCH", &project.branch)
-                    .env("WEZ_VTABS_INSTALL", &ctx.install)
-                    .env("WEZ_VTABS_CACHE", &ctx.cache);
+                    .env("DOT_TERM_UPDATE_SOURCE_SYNCED", "1")
+                    .env("DOT_TERM_PROJECT_BRANCH", &project.branch)
+                    .env("DOT_TERM_INSTALL", &ctx.install)
+                    .env("DOT_TERM_CACHE", &ctx.cache);
                 if stage_only {
                     command = command.arg("--stage-only");
                 }

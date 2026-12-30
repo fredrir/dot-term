@@ -1,5 +1,5 @@
 [package]
-name              = "vtabs-store"
+name              = "dot-term-store"
 version.workspace = true
 edition.workspace = true
 autotests         = false
@@ -14,6 +14,6 @@ serde_json.workspace = true
 rusqlite             = { version = "0.40.2", features = ["bundled"], optional = true }
 
 [[bin]]
-name              = "wez-vtabs-store"
+name              = "dot-term-store"
 path              = "src/main.rs"
 required-features = ["sqlite"]

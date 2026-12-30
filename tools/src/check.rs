@@ -43,15 +43,15 @@ fn helpers(ctx: &Context) -> Result<PathBuf> {
         cargo(ctx).args([
             "build",
             "-p",
-            "vtabs-core",
+            "dot-term-core",
             "--bin",
             "gen-schema",
             "-p",
-            "vtabs-store",
+            "dot-term-store",
             "--bin",
-            "wez-vtabs-store",
+            "dot-term-store",
             "--features",
-            "vtabs-core/schema,vtabs-store/sqlite",
+            "dot-term-core/schema,dot-term-store/sqlite",
         ]),
     ))?;
     Ok(target.join("debug"))
@@ -64,7 +64,7 @@ fn schema(ctx: &Context, directory: &std::path::Path, check: bool) -> Result<()>
         "gen-schema"
     });
     for (format, path) in [
-        ("types", "plugin/types/vtabs.lua"),
+        ("types", "plugin/types/dot_term.lua"),
         ("markdown", "docs/options.md"),
     ] {
         ctx.runner.run(
@@ -148,7 +148,7 @@ fn bench(ctx: &Context, args: &[String]) -> Result<()> {
             ctx,
             CommandSpec::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
                 .cwd(&ctx.root)
-                .args(["run", "--release", "-p", "vtabs-bench"]),
+                .args(["run", "--release", "-p", "dot-term-bench"]),
         )
         .arg("--")
         .args(args),

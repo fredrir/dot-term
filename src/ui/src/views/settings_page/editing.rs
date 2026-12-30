@@ -1,6 +1,6 @@
 use super::range::{Range, number};
 use crate::input::TextEditor;
-use vtabs_core::{Intent, Model};
+use dot_term_core::{Intent, Model};
 
 struct Entry {
     key: String,

@@ -1,8 +1,8 @@
 use super::SettingsPage;
 use crate::icons;
 use crate::settings::SettingTarget;
+use dot_term_core::{Model, SettingDescriptor, Settings, distros, keybinds, padding, settings};
 use serde_json::Value;
-use vtabs_core::{Model, SettingDescriptor, Settings, distros, keybinds, padding, settings};
 
 pub(super) const CATEGORIES: &[(&str, &str, &str)] = &[
     ("all", "All", icons::ALL),

@@ -24,28 +24,28 @@ function M.apply_to_config(config, options)
   if not wezterm.gui then
     return config
   end
-  local vtabs = assert(wezterm.vtabs, "VTabs WezTerm build required; run just build")
-  assert(vtabs.capability == 1, "vtabs contract mismatch; rebuild")
+  local dot_term = assert(wezterm.dot_term, "dot-term WezTerm build required; run just build")
+  assert(dot_term.capability == 1, "dot-term contract mismatch; rebuild")
   options = options or {}
-  local path = options.settings_file or (wezterm.config_dir .. "/vtabs_settings.lua")
+  local path = options.settings_file or (wezterm.config_dir .. "/dot_term_settings.lua")
   local value = { managed = load_managed(path), managed_path = path }
   for key, item in pairs(options) do
     if key ~= "hooks" and key ~= "settings_file" then
       value[key] = item
     end
   end
-  vtabs.configure(value)
-  vtabs.hooks = options.hooks
+  dot_term.configure(value)
+  dot_term.hooks = options.hooks
   return config
 end
 
 ---@param action TabsAction
 function M.action(action)
-  if wezterm.vtabs then
-    wezterm.vtabs.validate(action)
+  if wezterm.dot_term then
+    wezterm.dot_term.validate(action)
   end
   return wezterm.action_callback(function(window)
-    wezterm.vtabs.dispatch(window, action)
+    wezterm.dot_term.dispatch(window, action)
   end)
 end
 

@@ -21,7 +21,7 @@ fn key_event(chars: &str, unmod: &str, flags: NSEventModifierFlags, code: u16) -
 }
 
 #[test]
-fn vtabs_menu_shortcuts_offer_the_actual_chord_before_the_assignment() {
+fn dot_term_menu_shortcuts_offer_the_actual_chord_before_the_assignment() {
     let _pool = unsafe { StrongPtr::new(NSAutoreleasePool::new(nil)) };
     for (chars, unmod, flags, code, key, mods) in [
         (
@@ -76,7 +76,7 @@ fn vtabs_menu_shortcuts_offer_the_actual_chord_before_the_assignment() {
 }
 
 #[test]
-fn vtabs_menu_shortcuts_allow_unclaimed_bindings_to_execute() {
+fn dot_term_menu_shortcuts_allow_unclaimed_bindings_to_execute() {
     let _pool = unsafe { StrongPtr::new(NSAutoreleasePool::new(nil)) };
     let event = key_event("1", "1", NSEventModifierFlags::NSCommandKeyMask, kVK_ANSI_1);
     let mut calls = 0;
@@ -85,7 +85,7 @@ fn vtabs_menu_shortcuts_allow_unclaimed_bindings_to_execute() {
 }
 
 #[test]
-fn vtabs_menu_mouse_clicks_and_programmatic_actions_do_not_synthesize_keys() {
+fn dot_term_menu_mouse_clicks_and_programmatic_actions_do_not_synthesize_keys() {
     let _pool = unsafe { StrongPtr::new(NSAutoreleasePool::new(nil)) };
     let mouse = unsafe {
         NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure_(

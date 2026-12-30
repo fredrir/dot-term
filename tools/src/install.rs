@@ -80,7 +80,7 @@ pub fn install(ctx: &Context, bundle: &Path, stage_only: bool) -> Result<PathBuf
     }
     state::write_json(
         &ctx.install.join("runtime.json"),
-        &json!({"updater_protocol":1,"tool":"wez-vtabs","launcher_protocol":1}),
+        &json!({"updater_protocol":1,"tool":"dot-term","launcher_protocol":1}),
     )?;
     Ok(destination)
 }
@@ -204,7 +204,7 @@ fn desktop_quote(value: &str) -> String {
 pub(crate) fn dispatcher(root: &Path) -> Result<PathBuf> {
     Ok(root
         .canonicalize()?
-        .join(bundle::executable_name("wez-vtabs-launcher")))
+        .join(bundle::executable_name("dot-term-launcher")))
 }
 
 pub(crate) fn desktop_entry(name: &str, dispatcher: &Path, bundle: &Path, extra: &str) -> String {
@@ -233,8 +233,8 @@ fn install_entry(root: &Path, bundle: &Path) -> Result<()> {
     // Installed once and never replaced, since Windows cannot replace a running .exe.
     if cfg!(windows) {
         atomic_text(
-            &root.join("wez-vtabs.cmd"),
-            "@echo off\r\n\"%~dp0wez-vtabs-launcher.exe\" launch -- %*\r\n",
+            &root.join("dot-term.cmd"),
+            "@echo off\r\n\"%~dp0dot-term-launcher.exe\" launch -- %*\r\n",
             false,
         )?;
     } else {
@@ -242,9 +242,9 @@ fn install_entry(root: &Path, bundle: &Path) -> Result<()> {
             "#!/bin/sh\nexec {} launch -- \"$@\"\n",
             shlex::try_quote(&dispatcher.to_string_lossy())?
         );
-        atomic_text(&root.join("wez-vtabs"), &script, true)?;
+        atomic_text(&root.join("dot-term"), &script, true)?;
         if cfg!(target_os = "macos") {
-            let contents = root.join("WezTerm VTabs.app/Contents");
+            let contents = root.join("dot-term.app/Contents");
             fs::create_dir_all(contents.join("Resources"))?;
             atomic_text(&contents.join("MacOS/launch"), &script, true)?;
             let icon = bundle.join("WezTerm.app/Contents/Resources/terminal.icns");
@@ -254,9 +254,9 @@ fn install_entry(root: &Path, bundle: &Path) -> Result<()> {
             let mut info = plist::Dictionary::new();
             for (key, value) in [
                 ("CFBundleExecutable", "launch"),
-                ("CFBundleIdentifier", "dev.fredrir.wez-vtabs.launcher"),
-                ("CFBundleName", "WezTerm VTabs"),
-                ("CFBundleDisplayName", "WezTerm VTabs"),
+                ("CFBundleIdentifier", "dev.fredrir.dot-term.launcher"),
+                ("CFBundleName", "dot-term"),
+                ("CFBundleDisplayName", "dot-term"),
                 ("CFBundlePackageType", "APPL"),
                 ("CFBundleVersion", "1"),
                 ("CFBundleIconFile", "terminal.icns"),
@@ -276,8 +276,8 @@ fn install_entry(root: &Path, bundle: &Path) -> Result<()> {
             )?;
         } else {
             atomic_text(
-                &root.join("wez-vtabs.desktop"),
-                &desktop_entry("WezTerm VTabs", &dispatcher, bundle, ""),
+                &root.join("dot-term.desktop"),
+                &desktop_entry("dot-term", &dispatcher, bundle, ""),
                 true,
             )?;
         }
@@ -332,20 +332,20 @@ pub fn managed_context(executable: &Path) -> Result<Option<(PathBuf, PathBuf)>> 
 }
 
 pub fn launch(ctx: &Context, arguments: &[String]) -> Result<i32> {
-    let offline = ctx.offline || std::env::var("WEZ_VTABS_OFFLINE").as_deref() == Ok("1");
+    let offline = ctx.offline || std::env::var("DOT_TERM_OFFLINE").as_deref() == Ok("1");
     let bundle = current_bundle(&ctx.install, true)?;
     let tool = bundle::tool_path(&bundle).canonicalize()?;
     if std::env::current_exe()?.canonicalize()? != tool {
         let mut command = Command::new(tool);
         command.arg("--project-root").arg(bundle.join("source"));
         if offline {
-            command.arg("--offline").env("WEZ_VTABS_OFFLINE", "1");
+            command.arg("--offline").env("DOT_TERM_OFFLINE", "1");
         }
         let status = command
             .args(["launch", "--"])
             .args(arguments)
-            .env("WEZ_VTABS_INSTALL", &ctx.install)
-            .env("WEZ_VTABS_CACHE", &ctx.cache)
+            .env("DOT_TERM_INSTALL", &ctx.install)
+            .env("DOT_TERM_CACHE", &ctx.cache)
             .status()?;
         return Ok(status.code().unwrap_or(1));
     }
@@ -360,9 +360,9 @@ pub fn launch(ctx: &Context, arguments: &[String]) -> Result<i32> {
         arguments.to_vec()
     };
     let mut command = Command::new(gui_path(&bundle));
-    command.args(args).env("WEZ_VTABS_BUNDLE", &bundle);
+    command.args(args).env("DOT_TERM_BUNDLE", &bundle);
     if offline {
-        command.env("WEZ_VTABS_OFFLINE", "1");
+        command.env("DOT_TERM_OFFLINE", "1");
     }
     let status = command.status();
     drop(lease);

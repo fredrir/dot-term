@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct VtabsApp: App {
+struct DotTermApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var sessions = Sessions()
 

@@ -1,31 +1,31 @@
 use super::{Message, WindowEndpoint};
 use crate::termwindow::TermWindowNotif;
+use dot_term_store::{MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, PROTOCOL_VERSION, Request, Response};
 use smol::io::{AsyncReadExt, AsyncWriteExt};
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
-use vtabs_store::{MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, PROTOCOL_VERSION, Request, Response};
 use window::WindowOps;
 
 fn paths() -> anyhow::Result<(PathBuf, PathBuf)> {
-    let helper = if let Some(path) = std::env::var_os("WEZ_VTABS_STORE") {
+    let helper = if let Some(path) = std::env::var_os("DOT_TERM_STORE") {
         PathBuf::from(path)
     } else {
         let exe = std::env::current_exe()?;
         exe.parent()
             .ok_or_else(|| anyhow::anyhow!("GUI executable directory missing"))?
             .join(if cfg!(windows) {
-                "wez-vtabs-store.exe"
+                "dot-term-store.exe"
             } else {
-                "wez-vtabs-store"
+                "dot-term-store"
             })
     };
-    let database = if let Some(path) = std::env::var_os("WEZ_VTABS_DB") {
+    let database = if let Some(path) = std::env::var_os("DOT_TERM_DB") {
         PathBuf::from(path)
     } else {
         dirs_next::data_local_dir()
             .ok_or_else(|| anyhow::anyhow!("local data directory missing"))?
-            .join("wez-vtabs")
+            .join("dot-term")
             .join("state.sqlite")
     };
     if let Some(parent) = database
@@ -108,10 +108,10 @@ pub fn request(endpoint: WindowEndpoint, request: Request) {
             .iter()
             .filter_map(|operation| {
                 let key = match operation {
-                    vtabs_store::Operation::Put { key, .. }
-                    | vtabs_store::Operation::Delete { key, .. } => key,
-                    vtabs_store::Operation::Read { .. }
-                    | vtabs_store::Operation::ReadKey { .. } => return None,
+                    dot_term_store::Operation::Put { key, .. }
+                    | dot_term_store::Operation::Delete { key, .. } => key,
+                    dot_term_store::Operation::Read { .. }
+                    | dot_term_store::Operation::ReadKey { .. } => return None,
                 };
                 Some(key.scope.profile_name().to_owned())
             })
@@ -133,7 +133,7 @@ pub fn request(endpoint: WindowEndpoint, request: Request) {
                         let profile = profile.clone();
                         gui.window
                             .notify(TermWindowNotif::Apply(Box::new(move |other| {
-                                other.vtabs_message(Message::RefreshProfile(profile));
+                                other.dot_term_message(Message::RefreshProfile(profile));
                             })));
                     }
                 }

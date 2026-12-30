@@ -2,6 +2,7 @@ use super::{Message, WindowEndpoint};
 use crate::scripting::guiwin::GuiWin;
 use crate::termwindow::TermWindowNotif;
 use config::lua::{get_or_create_sub_module, mlua};
+use dot_term_app::{HookResult, HookToken, WindowApp, core};
 use mlua::{Lua, LuaSerdeExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -11,7 +12,6 @@ use std::{
     sync::{LazyLock, Mutex},
     time::Duration,
 };
-use vtabs_app::{HookResult, HookToken, WindowApp, core};
 use window::WindowOps;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -37,7 +37,7 @@ impl Configuration {
         })
     }
 }
-const CONFIG_REGISTRY: &str = "wez-vtabs-configuration";
+const CONFIG_REGISTRY: &str = "dot-term-configuration";
 const MAX_HOOK_RESULTS: usize = 4096;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
 const MAX_BATCH_BYTES: usize = 1024 * 1024;
@@ -109,7 +109,7 @@ pub fn configuration() -> Configuration {
 pub fn hooks_enabled() -> bool {
     let result = config::run_immediate_with_lua_config(|lua| {
         let Some(lua) = lua else { return Ok(false) };
-        let module = get_or_create_sub_module(&lua, "vtabs")?;
+        let module = get_or_create_sub_module(&lua, "dot_term")?;
         let value = module.raw_get::<_, mlua::Value>("hooks")?;
         let callbacks = match value {
             mlua::Value::Nil => return Ok(false),
@@ -163,7 +163,7 @@ fn plain<'lua>(
     };
     if depth > 32 {
         return Err(mlua::Error::external(
-            "invalid vtabs action: nested too deeply",
+            "invalid dot-term action: nested too deeply",
         ));
     }
     let length = table.raw_len();
@@ -185,7 +185,8 @@ fn plain<'lua>(
 }
 
 fn parse_action(lua: &Lua, action: mlua::Value) -> mlua::Result<core::Action> {
-    let invalid = |error: String| mlua::Error::external(format!("invalid vtabs action: {error}"));
+    let invalid =
+        |error: String| mlua::Error::external(format!("invalid dot-term action: {error}"));
     let value: Value = lua.from_value(plain(lua, action, 0)?)?;
     let action = serde_json::from_value(value).map_err(|error| invalid(error.to_string()))?;
     if let core::Action::Ui(core::UiAction::QuickProgram(program)) = &action {
@@ -195,7 +196,7 @@ fn parse_action(lua: &Lua, action: mlua::Value) -> mlua::Result<core::Action> {
 }
 
 pub fn register(lua: &Lua) -> anyhow::Result<()> {
-    let module = get_or_create_sub_module(lua, "vtabs")?;
+    let module = get_or_create_sub_module(lua, "dot_term")?;
     module.set("capability", 1)?;
     module.set("schema", lua.to_value(&core::Settings::schema())?)?;
     module.set(
@@ -227,8 +228,8 @@ pub fn register(lua: &Lua) -> anyhow::Result<()> {
     module.set("inspect", lua.create_async_function(|lua, window: mlua::UserDataRef<GuiWin>| async move {
         let (tx,rx) = smol::channel::bounded(1);
         window.window.notify(TermWindowNotif::Apply(Box::new(move |tw| {
-            tw.vtabs_sync();
-            let geometry = tw.vtabs_geometry();
+            tw.dot_term_sync();
+            let geometry = tw.dot_term_geometry();
             let value = if let Some(ui) = tw.ui_host.as_ref() {
                 json!({"visible":ui.projection.tabs,"active":ui.projection.active,
                     "sidebar":{"x":geometry.sidebar.x,"y":geometry.sidebar.y,"width":geometry.sidebar.width,"height":geometry.sidebar.height},
@@ -350,7 +351,7 @@ pub fn hooks(
             let Some(lua) = lua else {
                 return Ok(Vec::new());
             };
-            let module = get_or_create_sub_module(&lua, "vtabs")?;
+            let module = get_or_create_sub_module(&lua, "dot_term")?;
             let callbacks = match module.raw_get::<_, mlua::Value>("hooks")? {
                 mlua::Value::Nil => return Ok(Vec::new()),
                 mlua::Value::Table(callbacks) => callbacks,
@@ -414,7 +415,7 @@ pub async fn adoptable_domains() -> Vec<String> {
         let Some(lua) = lua else {
             return Ok(Vec::new());
         };
-        let module = get_or_create_sub_module(&lua, "vtabs")?;
+        let module = get_or_create_sub_module(&lua, "dot_term")?;
         let mlua::Value::Table(callbacks) = module.raw_get::<_, mlua::Value>("hooks")? else {
             return Ok(Vec::new());
         };

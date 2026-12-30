@@ -24,12 +24,12 @@ impl Chrome {
 }
 
 impl TermWindow {
-    pub(super) fn ensure_vtabs_titlebar(
+    pub(super) fn ensure_dot_term_titlebar(
         &mut self,
         ui: &mut UiHost,
         width: f32,
     ) -> anyhow::Result<()> {
-        let height = self.vtabs_titlebar_height();
+        let height = self.dot_term_titlebar_height();
         if height == 0. || width <= 0. {
             ui.chrome.element = None;
             ui.chrome.items.clear();
@@ -50,7 +50,7 @@ impl TermWindow {
         let metrics = crate::utilsprites::RenderMetrics::with_font_metrics(&font.metrics());
         let colors = ElementColors {
             border: BorderColor::default(),
-            bg: if self.vtabs_integrated_macos() {
+            bg: if self.dot_term_integrated_macos() {
                 LinearRgba::TRANSPARENT
             } else {
                 if self.focused.is_some() {
@@ -139,16 +139,16 @@ impl TermWindow {
         ui.chrome.key = key;
         Ok(())
     }
-    pub(super) fn vtabs_titlebar_mouse(&mut self, event: &MouseEvent) -> bool {
+    pub(super) fn dot_term_titlebar_mouse(&mut self, event: &MouseEvent) -> bool {
         use window::{MouseEventKind as Kind, MousePress};
-        let geometry = self.vtabs_geometry();
+        let geometry = self.dot_term_geometry();
         let Some(window) = self.window.clone() else {
             return false;
         };
         let Some(mut ui) = self.ui_host.take() else {
             return false;
         };
-        if let Err(error) = self.ensure_vtabs_titlebar(&mut ui, geometry.header_width()) {
+        if let Err(error) = self.ensure_dot_term_titlebar(&mut ui, geometry.header_width()) {
             log::error!("window controls: {error}");
             self.ui_host = Some(ui);
             return false;

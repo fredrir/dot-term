@@ -3,10 +3,10 @@ use crate::element::{ElementId, EntityRef};
 use crate::events::Press;
 use crate::intent::{HostAction, UiIntent};
 use crate::views::sidebar::Slot;
+use dot_term_core::{Intent, Model, SpaceId, TabId};
 use ratatui::layout::Position;
 use std::time::Duration;
 use tachyonfx::Interpolatable;
-use vtabs_core::{Intent, Model, SpaceId, TabId};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum DropTarget {

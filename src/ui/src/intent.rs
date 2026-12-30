@@ -1,4 +1,4 @@
-use vtabs_core::{Intent, PaneId, TabId};
+use dot_term_core::{Intent, PaneId, TabId};
 
 #[derive(Clone, Debug)]
 pub enum HostAction {

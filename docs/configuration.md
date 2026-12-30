@@ -5,9 +5,9 @@ The Rust application works with its defaults. Lua configuration is the source of
 ```lua
 local wezterm = require 'wezterm'
 local config = wezterm.config_builder()
-local vtabs = dofile('/absolute/path/to/wezterm-vertical-tabs/plugin/init.lua') --[[@as TabsPlugin]]
+local dot_term = dofile('/absolute/path/to/dot-term/plugin/init.lua') --[[@as TabsPlugin]]
 
-vtabs.apply_to_config(config, {
+dot_term.apply_to_config(config, {
   settings = {
     width = 256,
     side = 'left',
@@ -25,7 +25,7 @@ return config
 | `spaces` | Optional declared catalog of `{id, name, icon?, accent?, rules?, template?}` |
 | `templates` | Dynamic spaces derived from metadata |
 | `hooks` | Optional semantic callbacks |
-| `settings_file` | Managed Lua file; default `wezterm.config_dir .. "/vtabs_settings.lua"` |
+| `settings_file` | Managed Lua file; default `wezterm.config_dir .. "/dot_term_settings.lua"` |
 | Precedence | Rust defaults → `settings_file` → explicit `apply_to_config` values |
 | Config-owned settings | Read-only in the settings UI |
 | Types | `plugin/types/`; generated from Rust with `just lint --fix` |
@@ -109,7 +109,7 @@ return config
 | Spaces | Switching spaces hides the quick terminal; reopening returns to that space's shell. Deleting a space ends its quick shell and preserved programs |
 | Start | Beside the active pane when a shell is created: same host, domain and directory |
 | Mux without `local_pane_layout` | Shell lives in a hidden workspace on the mux server; reattached after a GUI restart when preserved; follows `replace-pane` |
-| Lua action | `vtabs.action("quick_terminal")`; available with plugin shortcuts disabled |
+| Lua action | `dot_term.action("quick_terminal")`; available with plugin shortcuts disabled |
 | Appearance | Settings → Quick terminal, or the same keys in Lua `settings`; quick programs follow them unless they set their own |
 | Padding | `quick_terminal_window_padding = { left, top, right, bottom }`, read like WezTerm's `window_padding` inside the border: numbers are pixels, strings take `px`, `%` (of the quick terminal), `pt` or `cell`; unset sides follow `window_padding` |
 | Alignment | Leftover space follows WezTerm's `window_content_alignment` |
@@ -122,12 +122,12 @@ return config
 
 ```lua
 config.keys = {
-  { key = 'g', mods = 'CMD', action = vtabs.action { QuickTerminal = {
+  { key = 'g', mods = 'CMD', action = dot_term.action { QuickTerminal = {
     args = { 'lazygit' }, width = 0.9, height = 0.9, preserve = true,
     window_padding = { left = 0, right = 0, top = '0.5cell', bottom = 0 },
     border_color = 'none', colors = { background = '#1e1e2e' },
   } } },
-  { key = 'y', mods = 'CMD', action = vtabs.action { QuickTerminal = { args = { 'yazi' } } } },
+  { key = 'y', mods = 'CMD', action = dot_term.action { QuickTerminal = { args = { 'yazi' } } } },
 }
 ```
 
@@ -204,7 +204,7 @@ return config
 **Settings file**
 
 ```lua
--- ~/.config/wezterm/vtabs_settings.lua
+-- ~/.config/wezterm/dot_term_settings.lua
 ---@type TabsManaged
 return {
   settings = { width = 300, show_metadata = true },
@@ -226,7 +226,7 @@ return {
 **Editor types**
 
 ```json
-{ "workspace.library": ["/absolute/path/to/wezterm-vertical-tabs/plugin/types"] }
+{ "workspace.library": ["/absolute/path/to/dot-term/plugin/types"] }
 ```
 
 | Type | Value |
@@ -237,12 +237,12 @@ return {
 | `TabsSpace` | `spaces` entry |
 | `TabsSpaceTemplate` | `templates` entry |
 | `TabsHooks` | `hooks` callbacks; `TabsTab`, `TabsWindowContext` |
-| `TabsAction` | `vtabs.action` / `wezterm.vtabs.dispatch` value |
+| `TabsAction` | `dot_term.action` / `wezterm.dot_term.dispatch` value |
 
 **Spaces and routing**
 
 ```lua
-vtabs.apply_to_config(config, {
+dot_term.apply_to_config(config, {
   spaces = {
     { id = 'home', name = 'Home', icon = '◉' },
     {
@@ -279,7 +279,7 @@ vtabs.apply_to_config(config, {
 
 **Optional actions**
 
-`vtabs.action(value)` returns a WezTerm callback action. It installs no bindings by itself. Invalid values fail the config load.
+`dot_term.action(value)` returns a WezTerm callback action. It installs no bindings by itself. Invalid values fail the config load.
 
 | Value | Result |
 | --- | --- |
@@ -305,12 +305,12 @@ vtabs.apply_to_config(config, {
 | `{ SetRail = 'hidden' }` | Change rail mode for this session |
 
 
-The full typed action set is `TabsAction` in `plugin/types/vtabs.lua`, generated from `Action` in `src/core/src/contract.rs`; `dispatch` rejects unknown actions. Pane/split actions remain ordinary WezTerm actions.
+The full typed action set is `TabsAction` in `plugin/types/dot_term.lua`, generated from `Action` in `src/core/src/contract.rs`; `dispatch` rejects unknown actions. Pane/split actions remain ordinary WezTerm actions.
 
 **Hooks**
 
 ```lua
-vtabs.apply_to_config(config, {
+dot_term.apply_to_config(config, {
   hooks = {
     title = function(tab)
       return tab.title
@@ -353,12 +353,12 @@ vtabs.apply_to_config(config, {
 
 | Name | Value |
 | --- | --- |
-| `wezterm.vtabs.capability` | Current integration contract marker |
-| `wezterm.vtabs.schema` | Rust settings schema |
-| `wezterm.vtabs.configure(options)` | Validated configuration update |
-| `wezterm.vtabs.validate(action)` | Raises on an invalid action |
-| `wezterm.vtabs.dispatch(window, action)` | Validated semantic action on one GUI window |
-| `wezterm.vtabs.inspect(window)` | Async diagnostic projection, geometry, model summary and CPU timing counters |
+| `wezterm.dot_term.capability` | Current integration contract marker |
+| `wezterm.dot_term.schema` | Rust settings schema |
+| `wezterm.dot_term.configure(options)` | Validated configuration update |
+| `wezterm.dot_term.validate(action)` | Raises on an invalid action |
+| `wezterm.dot_term.dispatch(window, action)` | Validated semantic action on one GUI window |
+| `wezterm.dot_term.inspect(window)` | Async diagnostic projection, geometry, model summary and CPU timing counters |
 
 Use [development.md](development.md) for installation, build/update commands and GUI verification. Storage boundaries are documented in [protocol.md](protocol.md).
 

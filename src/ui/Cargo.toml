@@ -1,5 +1,5 @@
 [package]
-name              = "vtabs-ui"
+name              = "dot-term-ui"
 version.workspace = true
 edition.workspace = true
 
@@ -10,7 +10,7 @@ name = "launcher"
 path = "tests/launcher.rs"
 
 [dependencies]
-vtabs-core                    = { path = "../core" }
+dot-term-core                    = { path = "../core" }
 ratatui.workspace              = true
 tachyonfx.workspace            = true
 unicode-segmentation.workspace = true

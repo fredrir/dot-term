@@ -12,7 +12,7 @@ assert(config.term == "xterm-256color")
 host.gui = {}
 local ok, message = pcall(plugin.apply_to_config, config)
 assert(not ok and message:find("WezTerm build required", 1, true))
-host.vtabs = { capability = 2 }
+host.dot_term = { capability = 2 }
 ok, message = pcall(plugin.apply_to_config, config)
 assert(not ok and message:find("contract mismatch", 1, true))
 
@@ -30,7 +30,7 @@ local hooks = {
     return tab.title
   end,
 }
-host.vtabs = {
+host.dot_term = {
   capability = 1,
   configure = function(value)
     configured = value
@@ -41,7 +41,7 @@ host.vtabs = {
   validate = function(action)
     validated = action
     if action == "navigate" then
-      error "invalid vtabs action"
+      error "invalid dot-term action"
     end
   end,
 }
@@ -51,9 +51,9 @@ end
 local options = { profile = "fixture", settings = { width = 280 }, hooks = hooks }
 assert(plugin.apply_to_config(config, options) == config)
 assert(configured.profile == "fixture" and configured.settings.width == 280)
-assert(configured.hooks == nil and host.vtabs.hooks == hooks)
+assert(configured.hooks == nil and host.dot_term.hooks == hooks)
 assert(options.hooks == hooks)
-local default_file = directory .. "/vtabs_settings.lua"
+local default_file = directory .. "/dot_term_settings.lua"
 assert(configured.managed_path == default_file and next(configured.managed) == nil)
 assert(#watched == 0)
 
@@ -80,9 +80,9 @@ local action = { CreateSpace = { name = "Work" } }
 plugin.action(action)(window)
 assert(validated == action and dispatched[1] == window and dispatched[2] == action)
 ok, message = pcall(plugin.action, "navigate")
-assert(not ok and message:find("invalid vtabs action", 1, true))
+assert(not ok and message:find("invalid dot-term action", 1, true))
 
-host.vtabs.configure = function()
+host.dot_term.configure = function()
   error "invalid configuration"
 end
 ok, message = pcall(plugin.apply_to_config, config, { settings = { width = -1 } })

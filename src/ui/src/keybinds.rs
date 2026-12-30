@@ -4,7 +4,7 @@ use crate::element::ElementId;
 use crate::input::{Key, Modifiers};
 use crate::intent::{HostAction, UiIntent};
 use crate::overlays::context_menus::{folder_actions, space_actions, tab_actions};
-use vtabs_core::{Intent, Model};
+use dot_term_core::{Intent, Model};
 
 pub(crate) fn display_chord(chord: &str) -> String {
     if cfg!(target_os = "macos") {
@@ -31,7 +31,7 @@ pub(crate) fn update_shortcut_tooltips(
             _ => continue,
         };
         if model.settings.keyboard_shortcuts {
-            let keys = vtabs_core::keybinds::bindings(&model.settings, action);
+            let keys = dot_term_core::keybinds::bindings(&model.settings, action);
             if let Some(key) = keys.first() {
                 hit.tooltip.push_str(&format!("  {}", label(key)));
             }
@@ -55,8 +55,8 @@ pub fn shortcut_chord(key: &Key, mods: Modifiers) -> String {
     )
 }
 
-pub fn matches_shortcut(settings: &vtabs_core::Settings, key: &Key, mods: Modifiers) -> bool {
-    vtabs_core::keybinds::action(settings, &shortcut_chord(key, mods)).is_some()
+pub fn matches_shortcut(settings: &dot_term_core::Settings, key: &Key, mods: Modifiers) -> bool {
+    dot_term_core::keybinds::action(settings, &shortcut_chord(key, mods)).is_some()
 }
 
 impl SidebarUi {
@@ -68,7 +68,7 @@ impl SidebarUi {
         intents: &mut Vec<UiIntent>,
     ) -> bool {
         let Some(action) =
-            vtabs_core::keybinds::action(&model.settings, &shortcut_chord(key, mods))
+            dot_term_core::keybinds::action(&model.settings, &shortcut_chord(key, mods))
         else {
             return false;
         };
@@ -152,7 +152,7 @@ impl SidebarUi {
             }
             _ => {
                 // Resolve against current state so shortcuts share menu availability and policy.
-                let group = vtabs_core::keybinds::DESCRIPTORS
+                let group = dot_term_core::keybinds::DESCRIPTORS
                     .iter()
                     .find(|field| field.key.strip_prefix("shortcut.") == Some(action))
                     .map(|field| field.group);

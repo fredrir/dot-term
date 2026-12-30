@@ -93,7 +93,7 @@ fn lua_actions_are_typed_before_they_reach_a_window() {
     }
     assert!(
         error("return { QuickTerminal = { width = 100 } }")
-            .contains("invalid vtabs action: size must be above 0 and at most 1")
+            .contains("invalid dot-term action: size must be above 0 and at most 1")
     );
     assert!(error("return 'navigate'").contains("unknown action \"navigate\""));
     assert!(error("return { SelectSpace = 5 }").contains("expected a string"));
@@ -205,7 +205,7 @@ fn managed_file_tables_round_trip_through_the_registry() {
     let table = lua
         .load(
             "return { managed = { settings = { width = 300 }, spaces = {} }, \
-             managed_path = '/tmp/vtabs_settings.lua' }",
+             managed_path = '/tmp/dot_term_settings.lua' }",
         )
         .eval::<mlua::Value>()
         .unwrap();
@@ -216,7 +216,7 @@ fn managed_file_tables_round_trip_through_the_registry() {
     assert_eq!(restored.managed.unwrap().settings["width"], json!(300));
     assert_eq!(
         restored.managed_path.unwrap(),
-        std::path::Path::new("/tmp/vtabs_settings.lua")
+        std::path::Path::new("/tmp/dot_term_settings.lua")
     );
 }
 

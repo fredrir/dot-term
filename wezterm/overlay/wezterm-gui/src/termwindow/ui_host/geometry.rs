@@ -92,8 +92,8 @@ impl super::UiHost {
         Insets::new(
             reservation.right,
             width,
-            TermWindow::vtabs_titlebar_height_impl(config, fonts, dpi, false),
-            TermWindow::vtabs_frame_gutter_impl(dpi),
+            TermWindow::dot_term_titlebar_height_impl(config, fonts, dpi, false),
+            TermWindow::dot_term_frame_gutter_impl(dpi),
         )
     }
 }
@@ -137,7 +137,7 @@ impl Geometry {
     }
 }
 impl TermWindow {
-    pub fn vtabs_reserved_width(&self) -> f32 {
+    pub fn dot_term_reserved_width(&self) -> f32 {
         let request = self
             .ui_host
             .as_ref()
@@ -159,7 +159,7 @@ impl TermWindow {
             .pixel_width
             .saturating_sub((border.left + border.right).get()) as f32
             - padding
-            - 2. * self.vtabs_frame_gutter())
+            - 2. * self.dot_term_frame_gutter())
         .max(0.);
         clamp_reserved(
             request.scaled(self.dimensions.dpi as f32),
@@ -167,17 +167,17 @@ impl TermWindow {
             self.render_metrics.cell_size.width as f32,
         )
     }
-    pub fn vtabs_insets(&self) -> Insets {
-        let gutter = self.vtabs_frame_gutter();
+    pub fn dot_term_insets(&self) -> Insets {
+        let gutter = self.dot_term_frame_gutter();
         Insets {
-            left: self.vtabs_left_width() + gutter,
-            top: self.vtabs_content_top() + gutter,
-            right: self.vtabs_right_width() + gutter,
+            left: self.dot_term_left_width() + gutter,
+            top: self.dot_term_content_top() + gutter,
+            right: self.dot_term_right_width() + gutter,
             bottom: gutter,
         }
     }
     /// Pane backgrounds fill to the window edges, minus the sidebar, header or quick terminal.
-    pub fn vtabs_pane_background(
+    pub fn dot_term_pane_background(
         &self,
         pos: &mux::tab::PositionedPane,
         rect: window::RectF,
@@ -187,17 +187,17 @@ impl TermWindow {
         }
         let rightmost = pos.left + pos.width >= self.terminal_size.cols as usize;
         let left = if pos.left == 0 {
-            self.vtabs_left_width()
+            self.dot_term_left_width()
         } else {
             0.
         };
         let top = if pos.top == 0 {
-            self.vtabs_content_top()
+            self.dot_term_content_top()
         } else {
             0.
         };
         let right = if rightmost {
-            self.vtabs_right_width()
+            self.dot_term_right_width()
         } else {
             0.
         };
@@ -208,7 +208,7 @@ impl TermWindow {
             rect.size.height - top,
         )
     }
-    pub fn vtabs_left_width(&self) -> f32 {
+    pub fn dot_term_left_width(&self) -> f32 {
         if self
             .ui_host
             .as_ref()
@@ -216,33 +216,33 @@ impl TermWindow {
         {
             0.
         } else {
-            self.vtabs_reserved_width()
+            self.dot_term_reserved_width()
         }
     }
-    pub fn vtabs_right_width(&self) -> f32 {
-        self.vtabs_reserved_width() - self.vtabs_left_width()
+    pub fn dot_term_right_width(&self) -> f32 {
+        self.dot_term_reserved_width() - self.dot_term_left_width()
     }
     /// The rounded frame occupies padding, never terminal cells.
-    pub fn vtabs_frame_gutter(&self) -> f32 {
-        Self::vtabs_frame_gutter_impl(self.dimensions.dpi as f32)
+    pub fn dot_term_frame_gutter(&self) -> f32 {
+        Self::dot_term_frame_gutter_impl(self.dimensions.dpi as f32)
     }
-    pub fn vtabs_frame_gutter_impl(dpi: f32) -> f32 {
+    pub fn dot_term_frame_gutter_impl(dpi: f32) -> f32 {
         (20. * dpi / 96.).round().max(0.)
     }
-    pub(super) fn vtabs_integrated_macos(&self) -> bool {
+    pub(super) fn dot_term_integrated_macos(&self) -> bool {
         cfg!(target_os = "macos")
             && self.config.integrated_title_button_style
                 == window::IntegratedTitleButtonStyle::MacOsNative
-            && self.vtabs_titlebar_height() > 0.
+            && self.dot_term_titlebar_height() > 0.
     }
     /// A left sidebar wide enough for the native buttons carries the header itself.
-    pub(super) fn vtabs_native_header_inset(&self) -> Option<f32> {
-        if !self.vtabs_integrated_macos() {
+    pub(super) fn dot_term_native_header_inset(&self) -> Option<f32> {
+        if !self.dot_term_integrated_macos() {
             return None;
         }
-        let width = self.vtabs_reserved_width();
+        let width = self.dot_term_reserved_width();
         let cell_width = self.render_metrics.cell_size.width as f32;
-        let inset = if self.vtabs_right_width() > 0. {
+        let inset = if self.dot_term_right_width() > 0. {
             0.
         } else {
             NATIVE_BUTTONS_WIDTH * self.dimensions.dpi as f32 / 96.
@@ -254,20 +254,20 @@ impl TermWindow {
             .then_some(inset)
     }
     /// Without a sidebar, or beside a left one too narrow for them, the native buttons hide.
-    pub(super) fn vtabs_title_buttons_hidden(&self) -> bool {
+    pub(super) fn dot_term_title_buttons_hidden(&self) -> bool {
         let narrow_left =
-            self.vtabs_left_width() > 0. && self.vtabs_native_header_inset().is_none();
+            self.dot_term_left_width() > 0. && self.dot_term_native_header_inset().is_none();
         self.ui_host.is_some()
-            && self.vtabs_integrated_macos()
-            && (self.vtabs_reserved_width() == 0. || narrow_left)
+            && self.dot_term_integrated_macos()
+            && (self.dot_term_reserved_width() == 0. || narrow_left)
     }
-    pub(super) fn vtabs_inline_header(&self) -> Option<f32> {
-        self.vtabs_native_header_inset()
-            .or_else(|| self.vtabs_title_buttons_hidden().then_some(0.))
+    pub(super) fn dot_term_inline_header(&self) -> Option<f32> {
+        self.dot_term_native_header_inset()
+            .or_else(|| self.dot_term_title_buttons_hidden().then_some(0.))
     }
     /// AppKit draws the native buttons above a quick terminal reaching into their corner.
-    pub(super) fn vtabs_title_buttons_covered(&self) -> bool {
-        if !self.vtabs_integrated_macos() || !self.terminal_overlay_visible() {
+    pub(super) fn dot_term_title_buttons_covered(&self) -> bool {
+        if !self.dot_term_integrated_macos() || !self.terminal_overlay_visible() {
             return false;
         }
         let border = self.get_os_border();
@@ -275,19 +275,19 @@ impl TermWindow {
             x: border.left.get() as f32,
             y: border.top.get() as f32,
             width: NATIVE_BUTTONS_WIDTH * self.dimensions.dpi as f32 / 96.,
-            height: self.vtabs_titlebar_height(),
+            height: self.dot_term_titlebar_height(),
         };
         self.terminal_overlay_bounds().intersects(&buttons)
     }
-    pub(super) fn update_vtabs_title_buttons(&self) {
+    pub(super) fn update_dot_term_title_buttons(&self) {
         if let Some(window) = self.window.as_ref() {
             window.set_title_buttons_hidden(
-                self.vtabs_title_buttons_hidden() || self.vtabs_title_buttons_covered(),
+                self.dot_term_title_buttons_hidden() || self.dot_term_title_buttons_covered(),
             );
         }
     }
     /// Mirrors how mouse_event_impl maps window coordinates onto terminal cells.
-    pub(super) fn update_vtabs_drag_exclusion(&self) {
+    pub(super) fn update_dot_term_drag_exclusion(&self) {
         if let Some(window) = self.window.as_ref() {
             if self.terminal_overlay_visible() {
                 let bounds = self.terminal_overlay_bounds();
@@ -312,24 +312,24 @@ impl TermWindow {
         }
     }
     /// Content then starts at the frame gutter, matching its other three sides.
-    pub fn vtabs_content_top(&self) -> f32 {
-        if self.vtabs_title_buttons_hidden()
-            || (self.vtabs_inline_header().is_some() && self.vtabs_left_width() > 0.)
+    pub fn dot_term_content_top(&self) -> f32 {
+        if self.dot_term_title_buttons_hidden()
+            || (self.dot_term_inline_header().is_some() && self.dot_term_left_width() > 0.)
         {
             0.
         } else {
-            self.vtabs_titlebar_height()
+            self.dot_term_titlebar_height()
         }
     }
-    pub fn vtabs_titlebar_height(&self) -> f32 {
-        Self::vtabs_titlebar_height_impl(
+    pub fn dot_term_titlebar_height(&self) -> f32 {
+        Self::dot_term_titlebar_height_impl(
             &self.config,
             &self.fonts,
             self.dimensions.dpi as f32,
             self.window_state.contains(window::WindowState::FULL_SCREEN),
         )
     }
-    pub fn vtabs_titlebar_height_impl(
+    pub fn dot_term_titlebar_height_impl(
         config: &config::ConfigHandle,
         fonts: &wezterm_font::FontConfiguration,
         dpi: f32,
@@ -356,13 +356,13 @@ impl TermWindow {
             .unwrap_or(controls);
         controls.max(font_height)
     }
-    pub fn vtabs_geometry(&self) -> Geometry {
+    pub fn dot_term_geometry(&self) -> Geometry {
         let border = self.get_os_border();
-        let width = self.vtabs_reserved_width();
-        let top = self.vtabs_titlebar_height();
-        let content_top = self.vtabs_content_top();
+        let width = self.dot_term_reserved_width();
+        let top = self.dot_term_titlebar_height();
+        let content_top = self.dot_term_content_top();
         let content = Bounds {
-            x: border.left.get() as f32 + self.vtabs_left_width(),
+            x: border.left.get() as f32 + self.dot_term_left_width(),
             y: border.top.get() as f32 + content_top,
             width: (self.dimensions.pixel_width as f32
                 - (border.left + border.right).get() as f32
@@ -373,11 +373,11 @@ impl TermWindow {
                 - content_top)
                 .max(0.),
         };
-        let header_inset = self.vtabs_inline_header();
+        let header_inset = self.dot_term_inline_header();
         let inline_header = header_inset.is_some();
         Geometry {
             sidebar: Bounds {
-                x: if self.vtabs_right_width() > 0. {
+                x: if self.dot_term_right_width() > 0. {
                     content.x + content.width
                 } else {
                     border.left.get() as f32
@@ -402,20 +402,20 @@ impl TermWindow {
             }),
         }
     }
-    pub(super) fn vtabs_reservation(&self) -> (f32, f32) {
-        (self.vtabs_reserved_width(), self.vtabs_left_width())
+    pub(super) fn dot_term_reservation(&self) -> (f32, f32) {
+        (self.dot_term_reserved_width(), self.dot_term_left_width())
     }
-    pub(super) fn vtabs_apply_reservation(&mut self, before: (f32, f32)) {
-        if before != self.vtabs_reservation() {
+    pub(super) fn dot_term_apply_reservation(&mut self, before: (f32, f32)) {
+        if before != self.dot_term_reservation() {
             if let Some(window) = self.window.clone() {
                 self.apply_dimensions(&self.dimensions.clone(), None, &window);
             }
         }
     }
     /// Syncs, re-lays out a changed reservation and repaints.
-    pub(super) fn vtabs_relayout(&mut self, before: (f32, f32)) {
-        self.vtabs_sync();
-        self.vtabs_apply_reservation(before);
+    pub(super) fn dot_term_relayout(&mut self, before: (f32, f32)) {
+        self.dot_term_sync();
+        self.dot_term_apply_reservation(before);
         if let Some(window) = &self.window {
             window.invalidate();
         }

@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-/// Sidebar surfaces opened by `vtabs.action`, besides domain intents.
+/// Sidebar surfaces opened by `dot_term.action`, besides domain intents.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
@@ -108,7 +108,7 @@ fn blur<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u16>, D::Er
     )
 }
 
-/// Argument to `vtabs.action` and `wezterm.vtabs.dispatch`.
+/// Argument to `dot_term.action` and `wezterm.dot_term.dispatch`.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(untagged)]

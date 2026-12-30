@@ -70,7 +70,7 @@ fn verify_worktree(ctx: &Context, upstream: &Path, worktree: &Path) -> Result<()
 
 fn write_ownership(path: &Path, remote: &str) -> Result<()> {
     state::write_json(
-        &path.join(".git/wez-vtabs.json"),
+        &path.join(".git/dot-term.json"),
         &Ownership {
             path: fs::canonicalize(path)?,
             remote: remote.into(),
@@ -80,7 +80,7 @@ fn write_ownership(path: &Path, remote: &str) -> Result<()> {
 }
 
 fn verify_ownership(path: &Path, remote: &str) -> Result<bool> {
-    let ownership: Option<Ownership> = state::read_json(&path.join(".git/wez-vtabs.json"))?;
+    let ownership: Option<Ownership> = state::read_json(&path.join(".git/dot-term.json"))?;
     match ownership {
         Some(ownership) => {
             ensure!(

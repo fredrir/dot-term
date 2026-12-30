@@ -1,7 +1,7 @@
 use crate::components::list;
 use crate::views::sidebar::Sidebar;
+use dot_term_core::{Model, TabId};
 use std::collections::HashMap;
-use vtabs_core::{Model, TabId};
 
 pub(crate) const GROUP_GAP: u16 = 1;
 

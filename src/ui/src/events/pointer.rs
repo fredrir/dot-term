@@ -10,9 +10,9 @@ use crate::runtime::motion;
 use crate::settings::managed_in_lua;
 use crate::views::settings_page::Range;
 use crate::views::tab_name;
+use dot_term_core::{Model, TabId};
 use ratatui::layout::Position;
 use std::time::Duration;
-use vtabs_core::{Model, TabId};
 
 const DOUBLE_CLICK: Duration = Duration::from_millis(500);
 

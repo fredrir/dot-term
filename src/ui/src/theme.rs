@@ -1,7 +1,7 @@
 use crate::icons;
+use dot_term_core::{Model, Settings, settings};
 use ratatui::style::{Color, Style};
 use std::collections::BTreeMap;
-use vtabs_core::{Model, Settings, settings};
 
 /// WCAG contrast for text, the least a derived text color keeps against its fill.
 const LEGIBLE: f32 = 4.5;

@@ -223,7 +223,7 @@ def main() -> None:
         help="scenarios.py arguments after --; omit to probe TLS only",
     )
     args = parser.parse_args()
-    root = args.output or Path(tempfile.mkdtemp(prefix="vtabs-localhost-tls-"))
+    root = args.output or Path(tempfile.mkdtemp(prefix="dot-term-localhost-tls-"))
     fixture = LocalTlsMux(root, args.mux_server)
     try:
         config = fixture.start()

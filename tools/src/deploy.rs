@@ -11,7 +11,7 @@ use crate::process::CommandSpec;
 use crate::state::{BuildMetadata, Context, Lock, Role};
 use crate::{build, bundle, install};
 
-const DESKTOP_MARKER: &str = "X-WezVtabs-Install=";
+const DESKTOP_MARKER: &str = "X-DotTerm-Install=";
 
 fn linked(role: Role) -> &'static [&'static str] {
     match role {
@@ -19,11 +19,11 @@ fn linked(role: Role) -> &'static [&'static str] {
             "wezterm",
             "wezterm-gui",
             "wezterm-mux-server",
-            "wez-vtabs",
-            "wez-vtabs-store",
+            "dot-term",
+            "dot-term-store",
             "strip-ansi-escapes",
         ],
-        Role::Mux => &["wezterm", "wezterm-mux-server", "wez-vtabs"],
+        Role::Mux => &["wezterm", "wezterm-mux-server", "dot-term"],
     }
 }
 
@@ -151,7 +151,7 @@ fn place_app(ctx: &Context, installed: &Path, app: &Path) -> Result<Value> {
     );
     let app = absolute(app)?;
     let staging = tempfile::Builder::new()
-        .prefix(".wez-vtabs-deploy-")
+        .prefix(".dot-term-deploy-")
         .tempdir_in(app.parent().unwrap())?;
     let staged = staging.path().join("WezTerm.app");
     bundle::copy_tree(&source, &staged)?;
@@ -171,7 +171,7 @@ fn place_app(ctx: &Context, installed: &Path, app: &Path) -> Result<Value> {
         }
         return Err(error).with_context(|| format!("placing {}", app.display()));
     }
-    for name in ["wezterm-gui", "wez-vtabs"] {
+    for name in ["wezterm-gui", "dot-term"] {
         let relative = Path::new("Contents/MacOS").join(bundle::executable_name(name));
         ensure!(
             bundle::hash_file(&app.join(&relative))? == bundle::hash_file(&source.join(&relative))?,

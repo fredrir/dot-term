@@ -1,13 +1,13 @@
 diff --git a/codec/src/lib.rs b/codec/src/lib.rs
-index 8aed584c2d4aa46b949ab53605774fe762fa0d34..f0e726aef4eb0030a973c713dc2f1c0f8633dc52 100644
+index 8aed584c2d4aa46b949ab53605774fe762fa0d34..962800e2816e66a5be75663d476725fdfd9f895a 100644
 --- a/codec/src/lib.rs
 +++ b/codec/src/lib.rs
 @@ -37,6 +37,9 @@ use thiserror::Error;
  use wezterm_term::color::ColorPalette;
  use wezterm_term::{Alert, ClipboardSelection, StableRowIndex, TerminalSize};
  
-+mod vtabs;
-+pub use vtabs::*;
++mod dot_term;
++pub use dot_term::*;
 +
  #[derive(Error, Debug)]
  #[error("Corrupt Response: {0}")]

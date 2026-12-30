@@ -1,5 +1,6 @@
 //! Optional process name refresh; an unchanged sample never touches the window.
 use crate::termwindow::TermWindowNotif;
+use dot_term_app::core;
 use mux::pane::{CachePolicy, Pane};
 use std::{
     cell::RefCell,
@@ -11,7 +12,6 @@ use std::{
     },
     time::Duration,
 };
-use vtabs_app::core;
 use window::{Window, WindowOps};
 
 type Panes = Vec<(usize, Arc<dyn Pane>)>;
@@ -105,8 +105,8 @@ impl Refresh {
                             && tw.ui_host.is_some()
                             && epoch.load(Ordering::Relaxed) == token
                         {
-                            tw.vtabs_mark_dirty();
-                            tw.vtabs_sync();
+                            tw.dot_term_mark_dirty();
+                            tw.dot_term_sync();
                             if let Some(window) = &tw.window {
                                 window.invalidate();
                             }

@@ -1,5 +1,5 @@
 use super::*;
-use vtabs_app::core::Tab;
+use dot_term_app::core::Tab;
 
 fn tab(id: u64) -> Tab {
     Tab {

@@ -19,7 +19,7 @@ def use_installed_source(tools_sandbox, bundle_factory, branch="dev", remote=Non
     bundle = bundle_factory("installed-source")
     metadata = json.loads((bundle / "build.json").read_text())
     metadata["project_source"] = {
-        "remote": remote or tools_sandbox.env["WEZ_VTABS_PROJECT_URL"],
+        "remote": remote or tools_sandbox.env["DOT_TERM_PROJECT_URL"],
         "branch": branch,
         "revision": "a" * 40,
     }
@@ -69,7 +69,7 @@ def test_verified_prebuilt_update_installs_offline_without_compilation(
         source_digest="c" * 64,
         upstream="a" * 40,
         project_source={
-            "remote": tools_sandbox.env["WEZ_VTABS_PROJECT_URL"],
+            "remote": tools_sandbox.env["DOT_TERM_PROJECT_URL"],
             "branch": "dev",
             "revision": git(tools_sandbox.root, "rev-parse", "HEAD"),
         },
@@ -121,7 +121,7 @@ def test_prebuilt_update_rejects_archive_paths_that_escape_extraction(
                 "source_digest": "c" * 64,
                 "upstream": "a" * 40,
                 "project_source": {
-                    "remote": tools_sandbox.env["WEZ_VTABS_PROJECT_URL"],
+                    "remote": tools_sandbox.env["DOT_TERM_PROJECT_URL"],
                     "branch": "dev",
                     "revision": git(tools_sandbox.root, "rev-parse", "HEAD"),
                 },

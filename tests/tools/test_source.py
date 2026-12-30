@@ -28,13 +28,13 @@ def test_prepare_applies_ordered_patches_and_wires_project_dependencies(
     assert (checkout / "patch-target.txt").read_text() == "second\n"
     manifest = (checkout / "wezterm-gui/Cargo.toml").read_text()
     assert "default-features = false" in manifest
-    assert "vtabs-app" in manifest
-    assert "vtabs-store" in manifest
+    assert "dot-term-app" in manifest
+    assert "dot-term-store" in manifest
     assert manifest.count("termwiz") == 1
-    assert (checkout / "wezterm-gui/src/vtabs/src/storage.rs").read_text() == (
+    assert (checkout / "wezterm-gui/src/dot_term/src/storage.rs").read_text() == (
         "pub fn fixture() {}\n"
     )
-    adapter = checkout / "wezterm-gui/src/vtabs"
+    adapter = checkout / "wezterm-gui/src/dot_term"
     assert (adapter / "src/lib.rs").is_file()
     assert (adapter / "tests/storage.rs").read_text() == "#[test]\nfn storage() {}\n"
     assert (adapter / "Cargo.toml").read_text() == (
@@ -54,7 +54,7 @@ def test_prepare_stops_at_first_incompatible_patch(tools_sandbox, local_upstream
     assert result.returncode != 0
     assert (tools_sandbox.cache / "worktree/patch-target.txt").read_text() == "first\n"
     assert not (tools_sandbox.cache / "prepared.json").exists()
-    assert not (tools_sandbox.cache / "worktree/wezterm-gui/src/vtabs/src/lib.rs").exists()
+    assert not (tools_sandbox.cache / "worktree/wezterm-gui/src/dot_term/src/lib.rs").exists()
     assert "0002-second.patch" in result.stdout + result.stderr
 
 
@@ -105,5 +105,5 @@ def test_exported_patches_reproduce_worktree_edits(tools_sandbox, local_upstream
     git(replay, "apply", *map(str, sorted(patches.glob("*.patch"))))
     assert (replay / "wezterm-gui/src/main.rs").read_text() == edited
     assert (replay / "patch-target.txt").read_text() == "second\n"
-    assert "vtabs" not in (replay / "wezterm-gui/Cargo.toml").read_text()
+    assert "dot-term" not in (replay / "wezterm-gui/Cargo.toml").read_text()
     assert (tools_sandbox.root / "wezterm/overlay/wezterm-gui/src/added.rs").read_text() == added

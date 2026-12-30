@@ -9,10 +9,10 @@ use crate::intent::UiIntent;
 use crate::runtime::canvas::{Canvas, RoundedSurface};
 use crate::views::sidebar::{Sidebar, View};
 use crate::views::{spans_machines, tab_machine, tab_name};
+use dot_term_core::{Intent, Model, Tab, TabId, TabPane};
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use vtabs_core::{Intent, Model, Tab, TabId, TabPane};
 
 const OCCLUDER_INSET: f32 = 6.0;
 

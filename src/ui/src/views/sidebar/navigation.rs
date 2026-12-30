@@ -1,7 +1,7 @@
 use crate::SidebarUi;
 use crate::intent::UiIntent;
 use crate::views::sidebar::Slot;
-use vtabs_core::{Intent, Model};
+use dot_term_core::{Intent, Model};
 
 impl SidebarUi {
     pub fn activate_index(&mut self, model: &Model, index: isize, intents: &mut Vec<UiIntent>) {

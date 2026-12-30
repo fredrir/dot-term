@@ -8,9 +8,9 @@ mod spawn;
 mod transfer;
 mod types;
 
-pub use vtabs_core as core;
-pub use vtabs_store as store;
-pub use vtabs_ui as ui;
+pub use dot_term_core as core;
+pub use dot_term_store as store;
+pub use dot_term_ui as ui;
 
 pub use hooks::{HookResult, HookToken};
 pub use spawn::SpawnToken;

@@ -151,7 +151,7 @@ impl TermWindow {
         } else {
             0.
         };
-        self.paint_vtabs_rounded_fill(
+        self.paint_dot_term_rounded_fill(
             &mut layers,
             Bounds {
                 x: painted.frame.x + border,

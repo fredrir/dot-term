@@ -7,23 +7,23 @@ use std::time::Instant;
 use window::{KeyEvent, WindowOps};
 
 impl TermWindow {
-    pub fn vtabs_activate_visible(&mut self, id: TabId) {
-        self.vtabs_sync();
+    pub fn dot_term_activate_visible(&mut self, id: TabId) {
+        self.dot_term_sync();
         if let Some(index) = self
             .ui_host
             .as_ref()
             .and_then(|ui| ui.projection.tabs.iter().position(|tab| *tab == id))
         {
-            self.vtabs_navigation(Navigation::Index(index as isize));
+            self.dot_term_navigation(Navigation::Index(index as isize));
         }
     }
     /// Runs before modals: sidebar clipboard edits, and only window actions without a pane.
-    pub fn vtabs_preempt_assignment(
+    pub fn dot_term_preempt_assignment(
         &mut self,
         assignment: &config::keyassignment::KeyAssignment,
     ) -> bool {
         use config::keyassignment::KeyAssignment::*;
-        self.vtabs_sync();
+        self.dot_term_sync();
         if self.terminal_overlay_visible() {
             if matches!(assignment, CloseCurrentTab { .. } | CloseCurrentPane { .. }) {
                 self.hide_terminal_overlay();
@@ -61,8 +61,8 @@ impl TermWindow {
             .ui_host
             .as_ref()
             .is_some_and(|ui| ui.provider.content_page());
-        self.vtabs_clipboard_assignment(assignment)
-            || ((self.vtabs_empty() || page)
+        self.dot_term_clipboard_assignment(assignment)
+            || ((self.dot_term_empty() || page)
                 && !(page
                     && matches!(
                         assignment,
@@ -109,7 +109,10 @@ impl TermWindow {
                 ))
     }
     /// Tab actions follow the sidebar's visible order, not the window's tab indices.
-    pub fn vtabs_assignment(&mut self, assignment: &config::keyassignment::KeyAssignment) -> bool {
+    pub fn dot_term_assignment(
+        &mut self,
+        assignment: &config::keyassignment::KeyAssignment,
+    ) -> bool {
         use config::keyassignment::KeyAssignment::*;
         let navigation = match assignment {
             ActivateTab(index) => Navigation::Index(*index),
@@ -128,38 +131,38 @@ impl TermWindow {
                 Navigation::ClosePage
             }
             ActivateCommandPalette => {
-                self.vtabs_open_command_palette();
+                self.dot_term_open_command_palette();
                 return true;
             }
             _ => return false,
         };
-        self.vtabs_navigation(navigation);
+        self.dot_term_navigation(navigation);
         true
     }
-    pub fn vtabs_navigation(&mut self, navigation: Navigation) {
+    pub fn dot_term_navigation(&mut self, navigation: Navigation) {
         self.hide_terminal_overlay();
-        self.vtabs_sync();
-        let before = self.vtabs_reservation();
+        self.dot_term_sync();
+        let before = self.dot_term_reservation();
         if let Some(ui) = self.ui_host.as_mut() {
             ui.provider.navigation(navigation);
             ui.needs_commit = true;
         }
-        self.vtabs_relayout(before);
+        self.dot_term_relayout(before);
     }
-    pub fn vtabs_open_command_palette(&mut self) {
+    pub fn dot_term_open_command_palette(&mut self) {
         self.hide_terminal_overlay();
-        self.vtabs_sync();
-        let before = self.vtabs_reservation();
+        self.dot_term_sync();
+        let before = self.dot_term_reservation();
         let commands = crate::termwindow::palette::CommandPalette::new(self).into_commands();
         self.cancel_modal();
         if let Some(ui) = self.ui_host.as_mut() {
             ui.provider.open_command_palette(commands);
             ui.needs_commit = true;
         }
-        self.vtabs_relayout(before);
+        self.dot_term_relayout(before);
     }
     /// False only without a sidebar host, leaving WezTerm's launcher overlay.
-    pub fn vtabs_open_launcher(
+    pub fn dot_term_open_launcher(
         &mut self,
         args: &config::keyassignment::LauncherActionArgs,
         initial_choice_idx: usize,
@@ -168,7 +171,7 @@ impl TermWindow {
             return false;
         }
         self.hide_terminal_overlay();
-        self.vtabs_sync();
+        self.dot_term_sync();
         let (Some(window), Some(ui)) = (self.window.clone(), self.ui_host.as_ref()) else {
             return true;
         };
@@ -191,41 +194,41 @@ impl TermWindow {
                 if tw.mux_window_id != mux_window_id {
                     return;
                 }
-                let before = tw.vtabs_reservation();
+                let before = tw.dot_term_reservation();
                 tw.cancel_modal();
                 if let Some(ui) = tw.ui_host.as_mut() {
                     ui.provider.open_launcher(args, entries);
                     ui.needs_commit = true;
                 }
-                tw.vtabs_relayout(before);
+                tw.dot_term_relayout(before);
             })));
         })
         .detach();
         true
     }
-    pub fn vtabs_message_for(&mut self, window_id: usize, message: Message) {
+    pub fn dot_term_message_for(&mut self, window_id: usize, message: Message) {
         if window_id == self.mux_window_id {
-            self.vtabs_message(message);
-        } else if let Some(ui) = self.vtabs_suspended.get_mut(&window_id) {
+            self.dot_term_message(message);
+        } else if let Some(ui) = self.dot_term_suspended.get_mut(&window_id) {
             ui.provider.message(message);
             ui.needs_commit = true;
-            self.vtabs_schedule_provider(window_id);
+            self.dot_term_schedule_provider(window_id);
         }
     }
-    pub fn vtabs_message(&mut self, message: Message) {
+    pub fn dot_term_message(&mut self, message: Message) {
         if message.hides_terminal() {
             self.hide_terminal_overlay();
         }
-        let before = self.vtabs_reservation();
+        let before = self.dot_term_reservation();
         if let Some(ui) = self.ui_host.as_mut() {
             ui.provider.message(message);
             ui.needs_commit = true;
         }
-        self.vtabs_relayout(before);
+        self.dot_term_relayout(before);
     }
     /// Accelerators run before terminal bindings consume the raw key; a focused sidebar keeps it.
-    pub fn vtabs_raw_key(&mut self, key: &window::RawKeyEvent) -> bool {
-        if self.vtabs_input(Input::RawKey(key)) {
+    pub fn dot_term_raw_key(&mut self, key: &window::RawKeyEvent) -> bool {
+        if self.dot_term_input(Input::RawKey(key)) {
             key.set_handled();
             return true;
         }
@@ -235,16 +238,16 @@ impl TermWindow {
                 .as_ref()
                 .map_or(false, |ui| ui.provider.keyboard_focus())
     }
-    pub fn vtabs_mouse(&mut self, event: &window::MouseEvent) -> bool {
-        let geometry = self.vtabs_geometry();
-        self.vtabs_input(Input::Mouse(event, geometry)) || self.vtabs_terminal_hidden()
+    pub fn dot_term_mouse(&mut self, event: &window::MouseEvent) -> bool {
+        let geometry = self.dot_term_geometry();
+        self.dot_term_input(Input::Mouse(event, geometry)) || self.dot_term_terminal_hidden()
     }
     /// A page or an empty sidebar covers the terminal, and no quick terminal shows.
-    pub fn vtabs_terminal_hidden(&self) -> bool {
-        self.vtabs_content_hidden() && !self.terminal_overlay_visible()
+    pub fn dot_term_terminal_hidden(&self) -> bool {
+        self.dot_term_content_hidden() && !self.terminal_overlay_visible()
     }
-    pub fn vtabs_input(&mut self, input: Input<'_>) -> bool {
-        self.vtabs_sync();
+    pub fn dot_term_input(&mut self, input: Input<'_>) -> bool {
+        self.dot_term_sync();
         if self.terminal_overlay_visible() {
             match &input {
                 Input::Mouse(event, _) => {
@@ -280,7 +283,7 @@ impl TermWindow {
                     let consumed = match key {
                         Some(TerminalKey::Handled) => {
                             let commands = self.ui_host.as_mut().unwrap().provider.commands();
-                            self.vtabs_commands(commands);
+                            self.dot_term_commands(commands);
                             true
                         }
                         Some(TerminalKey::Escape) => self.terminal_overlay_escape(),
@@ -292,14 +295,14 @@ impl TermWindow {
                 _ => {}
             }
         }
-        let before = self.vtabs_reservation();
+        let before = self.dot_term_reservation();
         if let Input::Mouse(event, _) = &input {
-            if self.vtabs_titlebar_mouse(event) {
-                self.vtabs_relayout(before);
+            if self.dot_term_titlebar_mouse(event) {
+                self.dot_term_relayout(before);
                 return true;
             }
         }
-        let geometry = self.vtabs_geometry();
+        let geometry = self.dot_term_geometry();
         let consumed = self.ui_host.as_mut().map_or(false, |ui| {
             // Input uses the same complete surface and hit regions as the next paint.
             ui.geometry = geometry;
@@ -309,14 +312,14 @@ impl TermWindow {
             consumed
         });
         if consumed {
-            self.vtabs_relayout(before);
+            self.dot_term_relayout(before);
         } else {
-            self.vtabs_sync();
+            self.dot_term_sync();
         }
         consumed
     }
     /// macOS menu key equivalents run clipboard assignments without any key event.
-    pub(super) fn vtabs_clipboard_assignment(
+    pub(super) fn dot_term_clipboard_assignment(
         &mut self,
         assignment: &config::keyassignment::KeyAssignment,
     ) -> bool {
@@ -348,10 +351,10 @@ impl TermWindow {
             #[cfg(windows)]
             win32_uni_char: None,
         };
-        self.vtabs_input(Input::Key(&event))
+        self.dot_term_input(Input::Key(&event))
     }
     /// The provider adjusts the command and reserves a sidebar place for its tab.
-    pub fn vtabs_prepare_spawn(
+    pub fn dot_term_prepare_spawn(
         &mut self,
         spawn: &SpawnCommand,
         spawn_where: crate::spawn::SpawnWhere,
@@ -371,7 +374,7 @@ impl TermWindow {
         };
         (spawn, context)
     }
-    pub(super) fn vtabs_commands(&mut self, commands: Vec<Command>) {
+    pub(super) fn dot_term_commands(&mut self, commands: Vec<Command>) {
         for command in commands {
             let mux = Mux::get();
             match command {
@@ -400,7 +403,7 @@ impl TermWindow {
                     if let Some(idx) = idx {
                         self.close_specific_tab(idx, confirm);
                     }
-                    self.vtabs_mark_dirty();
+                    self.dot_term_mark_dirty();
                 }
                 Command::Spawn(command, new_window) => self.spawn_command(
                     &command,
@@ -410,7 +413,7 @@ impl TermWindow {
                         crate::spawn::SpawnWhere::NewTab
                     },
                 ),
-                Command::Resync => self.vtabs_mark_dirty(),
+                Command::Resync => self.dot_term_mark_dirty(),
                 Command::Clipboard(text) => {
                     if let Some(window) = &self.window {
                         window.set_clipboard(window::Clipboard::Clipboard, text);
@@ -430,10 +433,10 @@ impl TermWindow {
                         .detach();
                     }
                 }
-                Command::OpenCommandPalette => self.vtabs_open_command_palette(),
+                Command::OpenCommandPalette => self.dot_term_open_command_palette(),
                 Command::RunLauncherEntry(entry) => {
                     if let Some(id) = entry.tab_id {
-                        self.vtabs_activate_visible(id);
+                        self.dot_term_activate_visible(id);
                     } else if let Some(pane) = self.get_active_pane_or_overlay() {
                         if let Err(err) = self.perform_key_assignment(&pane, &entry.action) {
                             log::error!("Error while performing launcher action: {err:#}");

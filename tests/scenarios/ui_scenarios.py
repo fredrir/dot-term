@@ -211,7 +211,7 @@ def scenarios(probe: Probe, gui: GuiInput):
         errors.append(f"UI input leaked into terminal: {leaked!r}")
     gui.focus_terminal()
     gui.key("ctrl+c")
-    gui.text('printf "VTABS_TERMINAL_KEYS_OK\\n" > "$WEZ_VTABS_SCENARIO/terminal-keys-ok"')
+    gui.text('printf "DOT_TERM_TERMINAL_KEYS_OK\\n" > "$DOT_TERM_SCENARIO/terminal-keys-ok"')
     gui.key("Return")
     terminal_keys = probe.root / "terminal-keys-ok"
     wait_until(
@@ -222,7 +222,7 @@ def scenarios(probe: Probe, gui: GuiInput):
         check_live=lambda: check_process(probe.gui_process, "GUI"),
         diagnostics=lambda: log_diagnostics(probe.root / "gui.log"),
     )
-    assert terminal_keys.read_text() == "VTABS_TERMINAL_KEYS_OK\n"
+    assert terminal_keys.read_text() == "DOT_TERM_TERMINAL_KEYS_OK\n"
     return {
         "tabs": ids,
         "folder": folder,

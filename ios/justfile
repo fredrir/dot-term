@@ -1,4 +1,4 @@
-cache := env("WEZ_VTABS_CACHE", home_directory() / ".cache/wez-vtabs")
+cache := env("DOT_TERM_CACHE", home_directory() / ".cache/dot-term")
 staged := source_directory() / ".build/wezterm"
 export APPLE_TEAM_ID := env("APPLE_TEAM_ID", "")
 
@@ -19,13 +19,13 @@ core:
     export IPHONEOS_DEPLOYMENT_TARGET=26.0
     cd "{{source_directory()}}/core"
     CARGO_TARGET_DIR="$out/target-ios" cargo build --release --lib --target aarch64-apple-ios --target aarch64-apple-ios-sim
-    device="$out/target-ios/aarch64-apple-ios/release/libvtabs_mobile.a"
-    simulator="$out/target-ios/aarch64-apple-ios-sim/release/libvtabs_mobile.a"
-    rm -rf "$out/bindings" "$out/VtabsMobile.xcframework"
+    device="$out/target-ios/aarch64-apple-ios/release/libdot_term_mobile.a"
+    simulator="$out/target-ios/aarch64-apple-ios-sim/release/libdot_term_mobile.a"
+    rm -rf "$out/bindings" "$out/DotTermMobile.xcframework"
     bindgen() { CARGO_TARGET_DIR="$out/target" cargo run --quiet --features bindgen --bin uniffi-bindgen-swift -- "$device" "$@"; }
-    bindgen "$out/bindings/headers" --headers --modulemap --module-name vtabs_mobileFFI --modulemap-filename module.modulemap
+    bindgen "$out/bindings/headers" --headers --modulemap --module-name dot_term_mobileFFI --modulemap-filename module.modulemap
     bindgen "{{source_directory()}}/App/Generated" --swift-sources
-    xcodebuild -create-xcframework -library "$device" -headers "$out/bindings/headers" -library "$simulator" -headers "$out/bindings/headers" -output "$out/VtabsMobile.xcframework"
+    xcodebuild -create-xcframework -library "$device" -headers "$out/bindings/headers" -library "$simulator" -headers "$out/bindings/headers" -output "$out/DotTermMobile.xcframework"
 
 # Generate the Xcode project.
 project:
@@ -33,8 +33,8 @@ project:
 
 # Build and install on a paired iPhone, registering it with the team; needs APPLE_TEAM_ID.
 install device: stage core project
-    xcodebuild -quiet -project Vtabs.xcodeproj -scheme Vtabs -configuration Release -destination "platform=iOS,name={{device}}" -derivedDataPath .build/xcode -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
-    xcrun devicectl device install app --device "{{device}}" .build/xcode/Build/Products/Release-iphoneos/Vtabs.app
+    xcodebuild -quiet -project DotTerm.xcodeproj -scheme DotTerm -configuration Release -destination "platform=iOS,name={{device}}" -derivedDataPath .build/xcode -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
+    xcrun devicectl device install app --device "{{device}}" .build/xcode/Build/Products/Release-iphoneos/DotTerm.app
 
 # Test the Rust core.
 test:

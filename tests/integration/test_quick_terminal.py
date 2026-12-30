@@ -8,15 +8,15 @@ from tests.support.gui import GuiInput
 from tests.support.wezterm import WeztermCli
 
 PROGRAMS = r"""
-local vtabs = assert(loadfile(os.getenv('WEZ_VTABS_PLUGIN')))()
-local record = 'pwd > "$WEZ_VTABS_SCENARIO/program-cwd"; echo $$ > "$WEZ_VTABS_SCENARIO/program-pid";'
-  .. ' echo "$PROGRAM_MARK" >> "$WEZ_VTABS_SCENARIO/program-starts"; exec cat -v > "$WEZ_VTABS_SCENARIO/program-input"'
-table.insert(cfg.keys,{key='F5',action=vtabs.action{QuickTerminal={
+local dot_term = assert(loadfile(os.getenv('DOT_TERM_PLUGIN')))()
+local record = 'pwd > "$DOT_TERM_SCENARIO/program-cwd"; echo $$ > "$DOT_TERM_SCENARIO/program-pid";'
+  .. ' echo "$PROGRAM_MARK" >> "$DOT_TERM_SCENARIO/program-starts"; exec cat -v > "$DOT_TERM_SCENARIO/program-input"'
+table.insert(cfg.keys,{key='F5',action=dot_term.action{QuickTerminal={
   args={'/bin/sh','-c',record},set_environment_variables={PROGRAM_MARK='started'},width=0.5,height=0.6,
 }}})
-table.insert(cfg.keys,{key='F6',action=vtabs.action{QuickTerminal={args={'/bin/sh','-c','exec cat'}}}})
-table.insert(cfg.keys,{key='F7',action=vtabs.action{QuickTerminal={
-  args={'/bin/sh','-c','echo $$ >> "$WEZ_VTABS_SCENARIO/kept-pids"; exec cat'},preserve=true,
+table.insert(cfg.keys,{key='F6',action=dot_term.action{QuickTerminal={args={'/bin/sh','-c','exec cat'}}}})
+table.insert(cfg.keys,{key='F7',action=dot_term.action{QuickTerminal={
+  args={'/bin/sh','-c','echo $$ >> "$DOT_TERM_SCENARIO/kept-pids"; exec cat'},preserve=true,
   window_padding={left=0,right=0,top=0,bottom=0},border_color='none',
 }}})
 """
@@ -51,7 +51,7 @@ def change_directory(gui, directory):
     gui.text(
         f'cd "{directory}" && '
         + r"""printf '\033]7;file://%s%s\033\\' "$(uname -n)" "$PWD" && """
-        + 'touch "$WEZ_VTABS_SCENARIO/moved"'
+        + 'touch "$DOT_TERM_SCENARIO/moved"'
     )
     gui.key("Return")
     gui.probe.wait(lambda state: (gui.probe.root / "moved").exists())
@@ -73,7 +73,7 @@ def test_quick_terminals_belong_to_their_space(probe_factory, tmp_path, domain):
         ]
 
     def record(value, name):
-        gui.text(f'{value}; echo $$ > "$WEZ_VTABS_SCENARIO/{name}-pid"')
+        gui.text(f'{value}; echo $$ > "$DOT_TERM_SCENARIO/{name}-pid"')
         gui.key("Return")
         probe.wait(lambda state: (probe.root / f"{name}-pid").exists())
         return int((probe.root / f"{name}-pid").read_text())
@@ -96,7 +96,7 @@ def test_quick_terminals_belong_to_their_space(probe_factory, tmp_path, domain):
         selected = probe.wait(lambda state, space=space: state["model"]["selected_space"] == space)
         assert not quick(selected)["visible"]
         assert open_shell() == pane
-        gui.text(f'printf "%s" "$QT_SPACE" > "$WEZ_VTABS_SCENARIO/{value}-value"')
+        gui.text(f'printf "%s" "$QT_SPACE" > "$DOT_TERM_SCENARIO/{value}-value"')
         gui.key("Return")
         probe.wait(lambda state, value=value: (probe.root / f"{value}-value").exists())
         assert (probe.root / f"{value}-value").read_text() == value
@@ -135,14 +135,14 @@ def test_quick_terminal_preserves_its_shell_without_creating_a_tab(probe_factory
     assert opened["active"] == initial["active"]
     width = opened["sidebar"]["width"] + opened["content"]["width"]
     assert terminal["bounds"]["width"] == pytest.approx(width * 0.75)
-    gui.text('QT_SESSION=retained; (sleep 0.3; printf alive > "$WEZ_VTABS_SCENARIO/quick-alive") &')
+    gui.text('QT_SESSION=retained; (sleep 0.3; printf alive > "$DOT_TERM_SCENARIO/quick-alive") &')
     gui.key("Return")
     gui.key("ctrl+grave")
     probe.wait(lambda state: not state["quick_terminal"]["visible"])
     probe.wait(lambda state: (probe.root / "quick-alive").exists())
     gui.key("ctrl+grave")
     probe.wait(lambda state: state["quick_terminal"]["visible"])
-    gui.text('printf "%s" "$QT_SESSION" > "$WEZ_VTABS_SCENARIO/quick-session"')
+    gui.text('printf "%s" "$QT_SESSION" > "$DOT_TERM_SCENARIO/quick-session"')
     gui.key("Return")
     probe.wait(lambda state: (probe.root / "quick-session").exists())
     assert (probe.root / "quick-session").read_text() == "retained"
@@ -172,7 +172,7 @@ def test_quick_terminal_preserves_its_shell_without_creating_a_tab(probe_factory
         )
     )
     assert resized["quick_terminal"]["pane"] == pane
-    gui.text('stty size > "$WEZ_VTABS_SCENARIO/quick-size"')
+    gui.text('stty size > "$DOT_TERM_SCENARIO/quick-size"')
     gui.key("Return")
     probe.wait(lambda state: (probe.root / "quick-size").exists())
     assert [int(n) for n in (probe.root / "quick-size").read_text().split()] == [
@@ -190,7 +190,7 @@ def test_quick_terminal_preserves_its_shell_without_creating_a_tab(probe_factory
         )
     )
     assert stepped["quick_terminal"]["pane"] == pane
-    gui.text('stty size > "$WEZ_VTABS_SCENARIO/quick-stepped"')
+    gui.text('stty size > "$DOT_TERM_SCENARIO/quick-stepped"')
     gui.key("Return")
     probe.wait(lambda state: (probe.root / "quick-stepped").exists())
     assert [int(n) for n in (probe.root / "quick-stepped").read_text().split()] == [
@@ -199,7 +199,7 @@ def test_quick_terminal_preserves_its_shell_without_creating_a_tab(probe_factory
     ]
 
     # Escape reaches what runs in the shell, ahead of the keys typed after it.
-    gui.text('cat -v > "$WEZ_VTABS_SCENARIO/quick-escape"')
+    gui.text('cat -v > "$DOT_TERM_SCENARIO/quick-escape"')
     gui.key("Return")
     probe.wait(lambda state: (probe.root / "quick-escape").exists())
     gui.key("Escape")
@@ -208,7 +208,7 @@ def test_quick_terminal_preserves_its_shell_without_creating_a_tab(probe_factory
     probe.wait(lambda state: "^[x" in (probe.root / "quick-escape").read_text())
     assert gui.state()["quick_terminal"]["visible"]
     gui.key("ctrl+d")
-    gui.text(': > "$WEZ_VTABS_SCENARIO/quick-idle"')
+    gui.text(': > "$DOT_TERM_SCENARIO/quick-idle"')
     gui.key("Return")
     probe.wait(lambda state: (probe.root / "quick-idle").exists())
 
@@ -279,7 +279,7 @@ def test_quick_terminal_can_hide_on_focus_loss_and_start_fresh(probe_factory, tm
     gui.command("windowactivate", "--sync", gui.window)
     fresh = opened()
     assert fresh != discarded
-    gui.text('printf "%s" "${QT_SESSION-fresh}" > "$WEZ_VTABS_SCENARIO/quick-fresh"')
+    gui.text('printf "%s" "${QT_SESSION-fresh}" > "$DOT_TERM_SCENARIO/quick-fresh"')
     gui.key("Return")
     probe.wait(lambda state: (probe.root / "quick-fresh").exists())
     assert (probe.root / "quick-fresh").read_text() == "fresh"
@@ -536,7 +536,7 @@ end)
     gui.key("ctrl+grave")
     opened = probe.wait(lambda state: quick(state)["visible"] and quick(state)["pane"] is not None)
     pane = quick(opened)["pane"]
-    assert run('pwd > "$WEZ_VTABS_SCENARIO/quick-pwd"', "quick-pwd").strip() == str(project)
+    assert run('pwd > "$DOT_TERM_SCENARIO/quick-pwd"', "quick-pwd").strip() == str(project)
     # The shell lives on the server, in a workspace the GUI never shows.
     [server_pane] = quick_shells()
     assert gui.state()["tabs"] == initial["tabs"]
@@ -554,11 +554,11 @@ end)
         "--",
         "/bin/sh",
         "-c",
-        'touch "$WEZ_VTABS_SCENARIO/replaced"; exec /bin/sh',
+        'touch "$DOT_TERM_SCENARIO/replaced"; exec /bin/sh',
     )
     probe.wait(lambda state: (probe.root / "replaced").exists())
     followed = probe.wait(lambda state: quick(state)["pane"] not in (None, pane))
     assert quick(followed)["visible"]
     assert quick_shells() not in ([], [server_pane])
-    run('touch "$WEZ_VTABS_SCENARIO/typed"', "typed")
+    run('touch "$DOT_TERM_SCENARIO/typed"', "typed")
     assert gui.state()["tabs"] == initial["tabs"]

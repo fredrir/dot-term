@@ -64,7 +64,7 @@ def create_bundle(
     (source / "tools/Cargo.toml").write_text(
         '[package]\nname = "tools"\nversion = "0.1.0"\n', encoding="utf-8"
     )
-    shutil.copy2(tools_binary, binaries / executable_name("wez-vtabs"))
+    shutil.copy2(tools_binary, binaries / executable_name("dot-term"))
     executables = (
         ("wezterm", "wezterm-mux-server")
         if role == "mux"
@@ -72,7 +72,7 @@ def create_bundle(
             "wezterm-gui",
             "wezterm",
             "wezterm-mux-server",
-            "wez-vtabs-store",
+            "dot-term-store",
             "strip-ansi-escapes",
         )
     )
@@ -85,8 +85,8 @@ def create_bundle(
                 f"#!{sys.executable}\n"
                 "import json, os, sys\n"
                 f"print(json.dumps({{'id': {name!r}, 'arguments': sys.argv[1:], "
-                "'bundle': os.environ.get('WEZ_VTABS_BUNDLE'), "
-                "'offline': os.environ.get('WEZ_VTABS_OFFLINE')}))\n"
+                "'bundle': os.environ.get('DOT_TERM_BUNDLE'), "
+                "'offline': os.environ.get('DOT_TERM_OFFLINE')}))\n"
                 "raise SystemExit(37)\n",
                 encoding="utf-8",
             )
@@ -103,7 +103,7 @@ def create_bundle(
                 "root": os.path.relpath(bundle, marker_dir),
                 "capability": 1,
                 "updater_protocol": 1,
-                "tool": (binaries / executable_name("wez-vtabs")).relative_to(bundle).as_posix(),
+                "tool": (binaries / executable_name("dot-term")).relative_to(bundle).as_posix(),
             }
         ),
         encoding="utf-8",

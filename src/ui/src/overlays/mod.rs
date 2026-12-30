@@ -13,9 +13,9 @@ use crate::actions::Action;
 use crate::components::list;
 use crate::element::{ElementId, EntityRef};
 use crate::input::TextEditor;
+use dot_term_core::{Model, SpaceId, TabId};
 use launcher::Launcher;
 use ratatui::layout::Rect;
-use vtabs_core::{Model, SpaceId, TabId};
 
 #[derive(Clone, Debug)]
 pub(crate) struct MenuItem {

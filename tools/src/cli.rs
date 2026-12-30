@@ -6,18 +6,18 @@ use crate::state::Role;
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "wez-vtabs",
+    name = "dot-term",
     version,
     about = "Build, validate and manage WezTerm bundles"
 )]
 pub struct Cli {
-    #[arg(long, global = true, env = "WEZ_VTABS_ROOT")]
+    #[arg(long, global = true, env = "DOT_TERM_ROOT")]
     pub project_root: Option<PathBuf>,
-    #[arg(long, global = true, env = "WEZ_VTABS_CACHE")]
+    #[arg(long, global = true, env = "DOT_TERM_CACHE")]
     pub cache: Option<PathBuf>,
-    #[arg(long, global = true, env = "WEZ_VTABS_INSTALL")]
+    #[arg(long, global = true, env = "DOT_TERM_INSTALL")]
     pub install_root: Option<PathBuf>,
-    #[arg(long, global = true, env = "WEZ_VTABS_UPSTREAM")]
+    #[arg(long, global = true, env = "DOT_TERM_UPSTREAM")]
     pub upstream: Option<String>,
     #[arg(long, global = true)]
     pub offline: bool,
@@ -128,10 +128,10 @@ pub enum Commands {
         #[arg(long)]
         bundle: Option<PathBuf>,
         /// macOS application bundle or Linux desktop entry to replace.
-        #[arg(long, env = "WEZ_VTABS_APP")]
+        #[arg(long, env = "DOT_TERM_APP")]
         app: Option<PathBuf>,
         /// Directory for the bundled binary links; default ~/.local/bin.
-        #[arg(long, env = "WEZ_VTABS_BIN")]
+        #[arg(long, env = "DOT_TERM_BIN")]
         bin: Option<PathBuf>,
         /// Install only; overrides --app and --bin.
         #[arg(long)]

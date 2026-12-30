@@ -76,18 +76,18 @@ index 04c842606f4a8e815c20feda3e78697dc7a7e39d..8fbd35d152a972c72c50f5f6b610e58e
  
          let workspace = mux.active_workspace_for_client(&self.client_id);
 diff --git a/wezterm-gui/src/main.rs b/wezterm-gui/src/main.rs
-index 5e7ca47b34740368a5d3847761b645e635e7157c..72de33a31e0c6246ec5a99b8908ca6767c6ca240 100644
+index 5e7ca47b34740368a5d3847761b645e635e7157c..450a72ec268f3d615fec7b51296887a9a1f94c3c 100644
 --- a/wezterm-gui/src/main.rs
 +++ b/wezterm-gui/src/main.rs
-@@ -57,6 +57,8 @@ mod unicode_names;
- mod uniforms;
- mod update;
- mod utilsprites;
-+#[path = "vtabs/src/lib.rs"]
-+mod vtabs;
- 
- #[cfg(feature = "dhat-heap")]
- #[global_allocator]
+@@ -37,6 +37,8 @@ use wezterm_toast_notification::*;
+ mod colorease;
+ mod commands;
+ mod customglyph;
++#[path = "dot_term/src/lib.rs"]
++mod dot_term;
+ mod download;
+ mod frontend;
+ mod glyphcache;
 @@ -277,7 +279,10 @@ fn have_panes_in_domain_and_ws(domain: &Arc<dyn Domain>, workspace: &Option<Stri
          }
          false
@@ -460,14 +460,14 @@ index 9fe468782ab707ed8c65a999b7bd4d69cdce21c0..d3755027aa2f0d0d25b303e3ffeea5f4
              "get_selection_text_for_pane",
              |_, this, pane: UserDataRef<MuxPane>| async move {
 diff --git a/wezterm-gui/src/scripting/mod.rs b/wezterm-gui/src/scripting/mod.rs
-index 7188ca213f3259ae7affef37a5fc1dfabbc6f023..008a0ee0769f0fbedf0b6a716750ee25c770f387 100644
+index 7188ca213f3259ae7affef37a5fc1dfabbc6f023..007e932706d17bfab7c20c4766f23f486e172417 100644
 --- a/wezterm-gui/src/scripting/mod.rs
 +++ b/wezterm-gui/src/scripting/mod.rs
 @@ -16,6 +16,7 @@ fn luaerr(err: anyhow::Error) -> mlua::Error {
  }
  
  pub fn register(lua: &Lua) -> anyhow::Result<()> {
-+    crate::vtabs::register(lua)?;
++    crate::dot_term::register(lua)?;
      let window_mod = get_or_create_sub_module(lua, "gui")?;
  
      window_mod.set(
@@ -492,14 +492,14 @@ index e01ea4d7a3b321a1bde273212603c7ab97b9a77e..abb58f3703d6da68c4de67cf2c2ed933
          }
          pos
 diff --git a/wezterm-gui/src/spawn.rs b/wezterm-gui/src/spawn.rs
-index 28b9db9a5233be9a368c0df317e593eef8833c6a..915505a3e1d421a5d45e7057db34fd2150767618 100644
+index 28b9db9a5233be9a368c0df317e593eef8833c6a..c4610c619e6e93fe8e89ea2dd9cf58f73a4a0c80 100644
 --- a/wezterm-gui/src/spawn.rs
 +++ b/wezterm-gui/src/spawn.rs
 @@ -23,14 +23,23 @@ pub fn spawn_command_impl(
      size: TerminalSize,
      src_window_id: Option<MuxWindowId>,
      term_config: Arc<TermConfig>,
-+    vtabs_context: Option<crate::termwindow::ui_host::SpawnContext>,
++    dot_term_context: Option<crate::termwindow::ui_host::SpawnContext>,
  ) {
      let spawn = spawn.clone();
  
@@ -512,12 +512,12 @@ index 28b9db9a5233be9a368c0df317e593eef8833c6a..915505a3e1d421a5d45e7057db34fd21
 +            size,
 +            src_window_id,
 +            term_config,
-+            vtabs_context.clone(),
++            dot_term_context.clone(),
 +        )
 +        .await
          {
              log::error!("Failed to spawn: {:#}", err);
-+            crate::termwindow::ui_host::spawn_failed(src_window_id, vtabs_context);
++            crate::termwindow::ui_host::spawn_failed(src_window_id, dot_term_context);
          }
      })
      .detach();
@@ -525,7 +525,7 @@ index 28b9db9a5233be9a368c0df317e593eef8833c6a..915505a3e1d421a5d45e7057db34fd21
      size: TerminalSize,
      src_window_id: Option<MuxWindowId>,
      term_config: Arc<TermConfig>,
-+    vtabs_context: Option<crate::termwindow::ui_host::SpawnContext>,
++    dot_term_context: Option<crate::termwindow::ui_host::SpawnContext>,
  ) -> anyhow::Result<()> {
      let mux = Mux::get();
      let activity = Activity::new();
@@ -542,21 +542,21 @@ index 28b9db9a5233be9a368c0df317e593eef8833c6a..915505a3e1d421a5d45e7057db34fd21
                  .await
                  .context("spawn_tab_or_window")?;
  
-+            if let Some(context) = vtabs_context {
++            if let Some(context) = dot_term_context {
 +                crate::termwindow::ui_host::spawn_completed(window_id, tab.tab_id(), context);
 +            }
              // If it was created in this window, it copies our handlers.
              // Otherwise, we'll pick them up when we later respond to
              // the new window being created.
 diff --git a/wezterm-gui/src/termwindow/keyevent.rs b/wezterm-gui/src/termwindow/keyevent.rs
-index d66908074090d5a2b541a5a5065c3311a78906f5..046cacbbfc1d4b48715c045412e85a01c2095d9f 100644
+index d66908074090d5a2b541a5a5065c3311a78906f5..b49263e70c409ce966f3c49f047dfb2daa267435 100644
 --- a/wezterm-gui/src/termwindow/keyevent.rs
 +++ b/wezterm-gui/src/termwindow/keyevent.rs
 @@ -428,6 +428,9 @@ impl super::TermWindow {
      }
  
      pub fn raw_key_event_impl(&mut self, key: RawKeyEvent, context: &dyn WindowOps) {
-+        if self.vtabs_raw_key(&key) {
++        if self.dot_term_raw_key(&key) {
 +            return;
 +        }
          // The leader key is a kind of modal modifier key.
@@ -566,7 +566,7 @@ index d66908074090d5a2b541a5a5065c3311a78906f5..046cacbbfc1d4b48715c045412e85a01
      }
  
      pub fn key_event_impl(&mut self, window_key: KeyEvent, context: &dyn WindowOps) {
-+        if self.vtabs_input(super::ui_host::Input::Key(&window_key)) {
++        if self.dot_term_input(super::ui_host::Input::Key(&window_key)) {
 +            return;
 +        }
          let pane = match self.get_active_pane_or_overlay() {
@@ -576,7 +576,7 @@ index d66908074090d5a2b541a5a5065c3311a78906f5..046cacbbfc1d4b48715c045412e85a01
              return;
          }
  
-+        if self.vtabs_terminal_hidden() {
++        if self.dot_term_terminal_hidden() {
 +            return;
 +        }
 +
@@ -584,7 +584,7 @@ index d66908074090d5a2b541a5a5065c3311a78906f5..046cacbbfc1d4b48715c045412e85a01
          // any key table rules. Therefore, we should pop all `until_unknown`
          // entries from the stack.
 diff --git a/wezterm-gui/src/termwindow/mod.rs b/wezterm-gui/src/termwindow/mod.rs
-index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a39ce9fcf 100644
+index 8111e74e9ea4fc34057c8207ff088595c36369d1..4d82314259223a858c655e7e57932c783cb619b1 100644
 --- a/wezterm-gui/src/termwindow/mod.rs
 +++ b/wezterm-gui/src/termwindow/mod.rs
 @@ -1,5 +1,9 @@
@@ -602,7 +602,7 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a
      dead_key_status: DeadKeyStatus,
      key_table_state: KeyTableState,
 +    pub(crate) ui_host: Option<ui_host::UiHost>,
-+    vtabs_suspended: HashMap<MuxWindowId, ui_host::UiHost>,
++    dot_term_suspended: HashMap<MuxWindowId, ui_host::UiHost>,
      show_tab_bar: bool,
      show_scroll_bar: bool,
      tab_bar: TabBarState,
@@ -656,7 +656,7 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a
              leader_is_down: None,
              dead_key_status: DeadKeyStatus::None,
 +            ui_host: Some(ui_host),
-+            vtabs_suspended: HashMap::new(),
++            dot_term_suspended: HashMap::new(),
              show_tab_bar,
              show_scroll_bar: config.enable_scroll_bar,
              tab_bar: TabBarState::default(),
@@ -664,7 +664,7 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a
              myself.load_os_parameters();
              window.show();
              myself.subscribe_to_pane_updates();
-+            myself.vtabs_adopt_tab_sizes();
++            myself.dot_term_adopt_tab_sizes();
              myself.emit_window_event("window-config-reloaded", None);
              myself.emit_status_event();
          }
@@ -672,7 +672,7 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a
              }
              WindowEvent::FocusChanged(focused) => {
                  self.focus_changed(focused, window);
-+                self.vtabs_input(ui_host::Input::Focus(focused));
++                self.dot_term_input(ui_host::Input::Focus(focused));
                  Ok(true)
              }
              WindowEvent::MouseEvent(event) => {
@@ -680,7 +680,7 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a
                  } else {
                      log::trace!("DeadKeyStatus now: {:?}", status);
                  }
-+                self.vtabs_input(ui_host::Input::Composition(&status));
++                self.dot_term_input(ui_host::Input::Composition(&status));
                  self.dead_key_status = status;
                  self.update_title();
                  // Ensure that we repaint so that any composing
@@ -688,7 +688,7 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a
              anyhow::anyhow!("{}", e)
          }
  
-+        if self.vtabs_notif(&notif) {
++        if self.dot_term_notif(&notif) {
 +            return Ok(());
 +        }
          match notif {
@@ -704,7 +704,7 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a
 -                        tab.resize(self.terminal_size);
 -                    }
 -                };
-+                self.vtabs_switched_window(window);
++                self.dot_term_switched_window(window);
                  self.update_title();
                  window.invalidate();
              }
@@ -722,7 +722,7 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a
              }
          };
          self.config = config.clone();
-+        self.vtabs_refresh();
++        self.dot_term_refresh();
          self.palette.take();
  
          let mux = Mux::get();
@@ -801,7 +801,7 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a
      }
  
      fn show_launcher_impl(&mut self, args: LauncherActionArgs, initial_choice_idx: usize) {
-+        if self.vtabs_open_launcher(&args, initial_choice_idx) {
++        if self.dot_term_open_launcher(&args, initial_choice_idx) {
 +            return;
 +        }
          let mux_window_id = self.mux_window_id;
@@ -811,7 +811,7 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a
          assignment: &KeyAssignment,
      ) -> anyhow::Result<PerformAssignmentResult> {
          use KeyAssignment::*;
-+        if self.vtabs_preempt_assignment(assignment) {
++        if self.dot_term_preempt_assignment(assignment) {
 +            return Ok(PerformAssignmentResult::Handled);
 +        }
  
@@ -821,7 +821,7 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a
  
          let window = self.window.as_ref().map(|w| w.clone());
  
-+        if self.vtabs_assignment(assignment) {
++        if self.dot_term_assignment(assignment) {
 +            return Ok(PerformAssignmentResult::Handled);
 +        }
          match assignment {
@@ -849,7 +849,7 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a
          }
      }
      fn close_current_pane(&mut self, confirm: bool) {
-+        if self.vtabs_empty() {
++        if self.dot_term_empty() {
 +            return;
 +        }
          let mux_window_id = self.mux_window_id;
@@ -862,7 +862,7 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a
 -            if self.activate_tab(tab_idx as isize).is_err() {
 -                return;
 -            }
-+            self.vtabs_show_tab_idx(tab_idx);
++            self.dot_term_show_tab_idx(tab_idx);
  
              let window = self.window.clone().unwrap();
              let (overlay, future) = start_overlay(self, &tab, move |tab_id, term| {
@@ -870,7 +870,7 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a
      }
  
      fn close_current_tab(&mut self, confirm: bool) {
-+        if self.vtabs_empty() {
++        if self.dot_term_empty() {
 +            return;
 +        }
          let mux = Mux::get();
@@ -890,7 +890,7 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a
      }
  
      fn get_splits(&mut self) -> Vec<PositionedSplit> {
-+        if self.vtabs_content_hidden() || self.terminal_overlay_visible() {
++        if self.dot_term_content_hidden() || self.terminal_overlay_visible() {
 +            return vec![];
 +        }
          let mux = Mux::get();
@@ -900,7 +900,7 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a
      }
  
      fn get_tab_information(&mut self) -> Vec<TabInformation> {
-+        if let Some(tabs) = self.vtabs_tab_information() {
++        if let Some(tabs) = self.dot_term_tab_information() {
 +            return tabs;
 +        }
          let mux = Mux::get();
@@ -917,7 +917,7 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a
 +    }
 +
 +    fn get_background_panes(&self) -> Vec<PositionedPane> {
-+        if self.vtabs_content_hidden() {
++        if self.dot_term_content_hidden() {
 +            return vec![];
 +        }
          let mux = Mux::get();
@@ -935,19 +935,19 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..424e502604036199c0c4a8b184bcef6a
  
  impl Drop for TermWindow {
      fn drop(&mut self) {
-+        self.vtabs_shutdown();
++        self.dot_term_shutdown();
          // Mark the mux subscription as dead.
          // (will actually unsubscribe on the next notif from mux)
          self.mux_subscription_dead.store(true, Ordering::Relaxed);
 diff --git a/wezterm-gui/src/termwindow/mouseevent.rs b/wezterm-gui/src/termwindow/mouseevent.rs
-index 4bf4ca1b2bb7b1a4b06609830a4029c7ab106181..ba220d37b12d884796cef40d0daf6f5fdfcc09dc 100644
+index 4bf4ca1b2bb7b1a4b06609830a4029c7ab106181..d8217d3f7af4139d369de1f8fe68d357efcda93d 100644
 --- a/wezterm-gui/src/termwindow/mouseevent.rs
 +++ b/wezterm-gui/src/termwindow/mouseevent.rs
 @@ -60,6 +60,9 @@ impl super::TermWindow {
  
      pub fn mouse_event_impl(&mut self, event: MouseEvent, context: &dyn WindowOps) {
          log::trace!("{:?}", event);
-+        if self.vtabs_mouse(&event) {
++        if self.dot_term_mouse(&event) {
 +            return;
 +        }
          let pane = match self.get_active_pane_or_overlay() {
@@ -967,7 +967,7 @@ index 4bf4ca1b2bb7b1a4b06609830a4029c7ab106181..ba220d37b12d884796cef40d0daf6f5f
  
          let border = self.get_os_border();
 -        let y_offset = top_bar_height + border.top.get() as f32;
-+        let insets = self.vtabs_insets();
++        let insets = self.dot_term_insets();
 +        let y_offset = top_bar_height + border.top.get() as f32 + insets.top;
  
          let from_top = start_event.coords.y.saturating_sub(item.y as isize);
@@ -1066,7 +1066,7 @@ index e190b6508f94f57d2474199b0dd83e8a75cc540a..52394f5110b1ca3da192ce83df2b0241
                          vb.indices.glium().slice(0..index_count).unwrap(),
                          gl_state.glyph_prog.as_ref().unwrap(),
 diff --git a/wezterm-gui/src/termwindow/render/mod.rs b/wezterm-gui/src/termwindow/render/mod.rs
-index 1cb777d76d0b2cbdbfda617f8f40725713d3c30b..e33031631da4414f626ab951b36738ed2574275f 100644
+index 1cb777d76d0b2cbdbfda617f8f40725713d3c30b..3efd33ecf466e140d4873901bf25a7778d78956d 100644
 --- a/wezterm-gui/src/termwindow/render/mod.rs
 +++ b/wezterm-gui/src/termwindow/render/mod.rs
 @@ -38,6 +38,7 @@ pub mod borders;
@@ -1091,7 +1091,7 @@ index 1cb777d76d0b2cbdbfda617f8f40725713d3c30b..e33031631da4414f626ab951b36738ed
              .window_padding
              .bottom
              .evaluate_as_pixels(v_context);
-+        let insets = self.vtabs_insets();
++        let insets = self.dot_term_insets();
 +        let (padding_left, padding_top) = (padding_left + insets.left, padding_top + insets.top);
 +        let padding_bottom = padding_bottom + insets.bottom;
  
@@ -1103,14 +1103,14 @@ index 1cb777d76d0b2cbdbfda617f8f40725713d3c30b..e33031631da4414f626ab951b36738ed
                  h_context.pixel_cell
              } else {
 diff --git a/wezterm-gui/src/termwindow/render/paint.rs b/wezterm-gui/src/termwindow/render/paint.rs
-index 3136f28e23d85c70d903a4a8b87d24f09b002c18..c82eed3b30577f04f0dc2f2302663e3231d3d47f 100644
+index 3136f28e23d85c70d903a4a8b87d24f09b002c18..a7eff8c7f2afa9a551620a60dba155f9cf1a487f 100644
 --- a/wezterm-gui/src/termwindow/render/paint.rs
 +++ b/wezterm-gui/src/termwindow/render/paint.rs
 @@ -162,6 +162,7 @@ impl crate::TermWindow {
      }
  
      pub fn paint_pass(&mut self) -> anyhow::Result<()> {
-+        self.vtabs_begin_paint();
++        self.dot_term_begin_paint();
          {
              let gl_state = self.render_state.as_ref().unwrap();
              for layer in gl_state.layers.borrow().iter() {
@@ -1127,7 +1127,7 @@ index 3136f28e23d85c70d903a4a8b87d24f09b002c18..c82eed3b30577f04f0dc2f2302663e32
              self.paint_tab_bar(&mut layers).context("paint_tab_bar")?;
          }
  
-+        self.paint_vtabs_ui().context("UI")?;
++        self.paint_dot_term_ui().context("UI")?;
 +        self.paint_copy_search().context("copy search")?;
 +        self.paint_terminal_overlay().context("terminal overlay")?;
 +
@@ -1135,7 +1135,7 @@ index 3136f28e23d85c70d903a4a8b87d24f09b002c18..c82eed3b30577f04f0dc2f2302663e32
              .context("paint_window_borders")?;
          drop(layers);
 diff --git a/wezterm-gui/src/termwindow/render/pane.rs b/wezterm-gui/src/termwindow/render/pane.rs
-index 4af46389d8cf8479f1de450902f95bfb9ff6f4d7..aafa0ca4c40ebd7895e6bed03a021d94c5cf0434 100644
+index 4af46389d8cf8479f1de450902f95bfb9ff6f4d7..afff41366d7a638a3a874942a5467722fa1b1529 100644
 --- a/wezterm-gui/src/termwindow/render/pane.rs
 +++ b/wezterm-gui/src/termwindow/render/pane.rs
 @@ -34,7 +34,8 @@ impl crate::TermWindow {
@@ -1176,7 +1176,7 @@ index 4af46389d8cf8479f1de450902f95bfb9ff6f4d7..aafa0ca4c40ebd7895e6bed03a021d94
                  },
              )
          };
-+        let background_rect = self.vtabs_pane_background(pos, background_rect);
++        let background_rect = self.dot_term_pane_background(pos, background_rect);
  
 -        if self.window_background.is_empty() {
 +        if !quick_terminal && self.window_background.is_empty() {
@@ -1190,7 +1190,7 @@ index 4af46389d8cf8479f1de450902f95bfb9ff6f4d7..aafa0ca4c40ebd7895e6bed03a021d94
 -        if pos.is_active && self.show_scroll_bar {
 -            let thumb_y_offset = top_bar_height as usize + border.top.get();
 +        if pos.is_active && self.show_scroll_bar && !quick_terminal {
-+            let insets = self.vtabs_insets();
++            let insets = self.dot_term_insets();
 +            let thumb_y_offset = top_bar_height as usize + border.top.get() + insets.top as usize;
 +            let bottom_inset =
 +                border.bottom.get() + bottom_bar_height as usize + insets.bottom as usize;
@@ -1242,7 +1242,7 @@ index 4af46389d8cf8479f1de450902f95bfb9ff6f4d7..aafa0ca4c40ebd7895e6bed03a021d94
                  (pos.height as f32 * cell_height) + height_delta as f32
              },
          );
-+        let background_rect = self.vtabs_pane_background(pos, background_rect);
++        let background_rect = self.dot_term_pane_background(pos, background_rect);
  
          // Bounds for the terminal cells
          let content_rect = euclid::rect(
@@ -1278,7 +1278,7 @@ index 0bf46f4cce1b5a9b17fbe8dd6284b2e60eba1243..d024fcb5399a12305b723dd932a0bb3c
              layers,
          )?;
 diff --git a/wezterm-gui/src/termwindow/resize.rs b/wezterm-gui/src/termwindow/resize.rs
-index 86de9b8bcf7ad2798963def6f7d6715659936c26..026ada2d07c398a994c4b68022a9a17cca65d780 100644
+index 86de9b8bcf7ad2798963def6f7d6715659936c26..a9a967569322e73a1802c51e96535221ef905c4b 100644
 --- a/wezterm-gui/src/termwindow/resize.rs
 +++ b/wezterm-gui/src/termwindow/resize.rs
 @@ -200,6 +200,9 @@ impl super::TermWindow {
@@ -1286,7 +1286,7 @@ index 86de9b8bcf7ad2798963def6f7d6715659936c26..026ada2d07c398a994c4b68022a9a17c
                  config.window_padding.bottom.evaluate_as_pixels(v_context) as usize;
              let padding_right = effective_right_padding(&config, h_context);
 +            let (padding_left, padding_top, padding_right, padding_bottom) = self
-+                .vtabs_insets()
++                .dot_term_insets()
 +                .pad(padding_left, padding_top, padding_right, padding_bottom);
  
              let pixel_height = (rows * self.render_metrics.cell_size.height as usize)
@@ -1296,7 +1296,7 @@ index 86de9b8bcf7ad2798963def6f7d6715659936c26..026ada2d07c398a994c4b68022a9a17c
                  config.window_padding.bottom.evaluate_as_pixels(v_context) as usize;
              let padding_right = effective_right_padding(&config, h_context);
 +            let (padding_left, padding_top, padding_right, padding_bottom) = self
-+                .vtabs_insets()
++                .dot_term_insets()
 +                .pad(padding_left, padding_top, padding_right, padding_bottom);
  
              let avail_width = dimensions.pixel_width.saturating_sub(
@@ -1335,9 +1335,9 @@ index 86de9b8bcf7ad2798963def6f7d6715659936c26..026ada2d07c398a994c4b68022a9a17c
          let padding_top = config.window_padding.top.evaluate_as_pixels(v_context) as usize;
          let padding_bottom = config.window_padding.bottom.evaluate_as_pixels(v_context) as usize;
 +        let padding_right = effective_right_padding(&config, h_context);
-+        let (padding_left, padding_top, padding_right, padding_bottom) =
-+            self.vtabs_insets()
-+                .pad(padding_left, padding_top, padding_right, padding_bottom);
++        let (padding_left, padding_top, padding_right, padding_bottom) = self
++            .dot_term_insets()
++            .pad(padding_left, padding_top, padding_right, padding_bottom);
  
          let dimensions = Dimensions {
              pixel_width: ((terminal_size.cols as usize * render_metrics.cell_size.width as usize)
@@ -1348,7 +1348,7 @@ index 86de9b8bcf7ad2798963def6f7d6715659936c26..026ada2d07c398a994c4b68022a9a17c
                  + padding_top
                  + padding_bottom) as usize
 diff --git a/wezterm-gui/src/termwindow/spawn.rs b/wezterm-gui/src/termwindow/spawn.rs
-index 1395afc30e1cde1646ee7586eba455e7b9078665..6d67fd747d5ae177694a26b3ca558221466c65c0 100644
+index 1395afc30e1cde1646ee7586eba455e7b9078665..6157de37a4368e1f48c71ddd9b091c991c78905c 100644
 --- a/wezterm-gui/src/termwindow/spawn.rs
 +++ b/wezterm-gui/src/termwindow/spawn.rs
 @@ -4,7 +4,7 @@ use config::TermConfig;
@@ -1364,7 +1364,7 @@ index 1395afc30e1cde1646ee7586eba455e7b9078665..6d67fd747d5ae177694a26b3ca558221
          } else {
              self.terminal_size
          };
-+        let (spawn, vtabs_context) = self.vtabs_prepare_spawn(spawn, spawn_where);
++        let (spawn, dot_term_context) = self.dot_term_prepare_spawn(spawn, spawn_where);
          let term_config = Arc::new(TermConfig::with_config(self.config.clone()));
  
          crate::spawn::spawn_command_impl(
@@ -1374,7 +1374,7 @@ index 1395afc30e1cde1646ee7586eba455e7b9078665..6d67fd747d5ae177694a26b3ca558221
              size,
              Some(self.mux_window_id),
              term_config,
-+            vtabs_context,
++            dot_term_context,
          )
      }
  

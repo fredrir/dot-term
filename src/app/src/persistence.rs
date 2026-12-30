@@ -3,14 +3,14 @@ mod tabs;
 
 use crate::{Update, WindowApp};
 use codec::{Field, profile_values};
+use dot_term_core::{Error, Model, TabId, TabIdentity};
+use dot_term_store::{
+    Key, MAX_OPERATIONS, Operation, PROTOCOL_VERSION, Record, Request, Response, Scope,
+};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     time::Duration,
-};
-use vtabs_core::{Error, Model, TabId, TabIdentity};
-use vtabs_store::{
-    Key, MAX_OPERATIONS, Operation, PROTOCOL_VERSION, Record, Request, Response, Scope,
 };
 
 const WRITE_DELAY: Duration = Duration::from_millis(100);
@@ -373,7 +373,7 @@ impl Persistence {
         }
         if let Some(error) = response.error {
             self.failed(response.request_id, now);
-            if error.code == vtabs_store::ErrorCode::Conflict {
+            if error.code == dot_term_store::ErrorCode::Conflict {
                 self.read.extend(self.targets.iter().cloned());
                 self.read.extend(self.dirty.keys().map(Read::for_key));
             }

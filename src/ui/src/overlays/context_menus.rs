@@ -5,7 +5,7 @@ use crate::events::EditorSlot;
 use crate::input::Key;
 use crate::overlays::MenuItem;
 use crate::settings::{SettingTarget, managed_in_lua};
-use vtabs_core::{Intent, Model, RailMode, TabId, settings};
+use dot_term_core::{Intent, Model, RailMode, TabId, settings};
 
 impl SidebarUi {
     pub(crate) fn root_menu(&mut self, model: &Model) {

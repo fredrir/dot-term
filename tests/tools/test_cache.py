@@ -18,7 +18,7 @@ def test_cache_gc_dry_run_preserves_active_pending_leased_and_unowned_paths(
     bundles.mkdir(parents=True)
     paths = {}
     for name in ("active", "pending", "running", "expired"):
-        paths[name] = bundle_factory(name, directory=str(bundles / f"wez-vtabs-{name}"))
+        paths[name] = bundle_factory(name, directory=str(bundles / f"dot-term-{name}"))
     tools_sandbox.install.mkdir()
     for name in ("active", "pending"):
         write_file(tools_sandbox.install, f"{name}.json", json.dumps({"id": name}))
@@ -29,7 +29,7 @@ def test_cache_gc_dry_run_preserves_active_pending_leased_and_unowned_paths(
     ]
     for path in archives:
         path.write_text("archive fixture\n")
-    lease = tools_sandbox.cache / "leases/wez-vtabs-running.lock"
+    lease = tools_sandbox.cache / "leases/dot-term-running.lock"
     lease.parent.mkdir()
     with FileLock(lease):
         preview = tools_sandbox.json("cache", "gc", "--dry-run", "--keep", "0")

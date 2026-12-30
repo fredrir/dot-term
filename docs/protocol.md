@@ -7,7 +7,7 @@
 | Projection | Ordered stable tab IDs and selected ID or empty selection |
 | Geometry | One window-owned sidebar/content reservation |
 | Storage transport | One JSON request on stdin; one JSON response on stdout |
-| Storage helper | `wez-vtabs-store --db PATH` |
+| Storage helper | `dot-term-store --db PATH` |
 | Protocol version | `1` |
 | Mux wire | Upstream protocol plus optional PDUs 65-66, 69-82 |
 

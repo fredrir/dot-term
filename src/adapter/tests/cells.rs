@@ -1,4 +1,5 @@
 use super::*;
+use dot_term_app::ui::SurfaceTransform;
 use ratatui::{
     buffer::CellDiffOption,
     layout::Rect,
@@ -6,7 +7,6 @@ use ratatui::{
     widgets::{Block, Clear, Paragraph, Widget},
 };
 use std::num::NonZeroU16;
-use vtabs_app::ui::SurfaceTransform;
 
 fn surface() -> Surface {
     Surface {

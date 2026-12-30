@@ -80,7 +80,7 @@ pub fn reproduce(ctx: &Context, path: &Path, execute: bool, explicit_root: bool)
         args.push(arg.clone());
     }
     let parsed = <Cli as clap::Parser>::try_parse_from(
-        std::iter::once("wez-vtabs".to_owned()).chain(args.clone()),
+        std::iter::once("dot-term".to_owned()).chain(args.clone()),
     )?;
     if execute {
         ensure!(
@@ -142,7 +142,7 @@ pub fn reproduce(ctx: &Context, path: &Path, execute: bool, explicit_root: bool)
                 upstream.context("offline reproduction revision missing")?,
                 report
                     .configuration
-                    .get("WEZ_VTABS_UPSTREAM_URL")
+                    .get("DOT_TERM_UPSTREAM_URL")
                     .map(String::as_str)
                     .unwrap_or(upstream::UPSTREAM_URL),
             )?;
@@ -160,7 +160,7 @@ pub fn reproduce(ctx: &Context, path: &Path, execute: bool, explicit_root: bool)
             .arg(replay.join("cache"))
             .arg("--install-root")
             .arg(replay.join("install"))
-            .env("WEZ_VTABS_REPRO_REPORT", report_path.canonicalize()?)
+            .env("DOT_TERM_REPRO_REPORT", report_path.canonicalize()?)
             .cwd(&source);
         let mut base = base;
         for (key, value) in &report.configuration {

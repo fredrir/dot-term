@@ -1,5 +1,5 @@
+use dot_term_core::{Settings, distros};
 use serde_json::json;
-use vtabs_core::{Settings, distros};
 
 #[test]
 fn partial_maps_keep_the_default_color_of_every_other_os() {

@@ -14,11 +14,11 @@ use crate::icons;
 use crate::input::display_text;
 use crate::runtime::canvas::{Canvas, RoundedSurface};
 use crate::theme::Theme;
+use dot_term_core::{Model, SpaceId, TabId};
 use ratatui::layout::Rect;
 use rows::GROUP_GAP;
 use std::collections::BTreeSet;
 use tab::InlineRename;
-use vtabs_core::{Model, SpaceId, TabId};
 
 const DROP_BAR: f32 = 0.14;
 

@@ -10,11 +10,11 @@ use crate::input::display_text;
 use crate::runtime::canvas::{Canvas, RoundedSurface};
 use crate::settings::{SettingTarget, managed_in_lua};
 use crate::theme::Theme;
+use dot_term_core::{Dimension, Model, SettingDescriptor, SettingKind, distros, keybinds};
 use ratatui::layout::{Alignment, Rect};
 use ratatui::style::{Color, Modifier};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
-use vtabs_core::{Dimension, Model, SettingDescriptor, SettingKind, distros, keybinds};
 
 const VALUE_CELLS: u16 = 5;
 

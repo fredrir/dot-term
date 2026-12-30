@@ -1,8 +1,8 @@
-use std::time::Duration;
-use vtabs_core::{Intent, Model, keybinds};
-use vtabs_ui::{
+use dot_term_core::{Intent, Model, keybinds};
+use dot_term_ui::{
     ElementId, HostAction, Key, Modifiers, MouseButton, Rect, SidebarUi, UiInput, UiIntent,
 };
+use std::time::Duration;
 
 const COMMANDS: &str = "shortcut.commands";
 
@@ -352,7 +352,7 @@ fn action_model() -> Model {
     model
         .reconcile(
             (1..=3)
-                .map(|id| vtabs_core::HostTab {
+                .map(|id| dot_term_core::HostTab {
                     id,
                     title: format!("Tab {id}"),
                     ..Default::default()

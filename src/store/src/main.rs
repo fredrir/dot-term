@@ -1,8 +1,8 @@
+use dot_term_store::{ErrorCode, MAX_REQUEST_BYTES, Request, Response, StoreError};
 use std::{
     io::{self, BufWriter, Read, Write},
     path::PathBuf,
 };
-use vtabs_store::{ErrorCode, MAX_REQUEST_BYTES, Request, Response, StoreError};
 
 fn run() -> Response {
     let mut arguments = std::env::args_os().skip(1);
@@ -11,10 +11,7 @@ fn run() -> Response {
         _ => {
             return Response::failure(
                 0,
-                StoreError::new(
-                    ErrorCode::InvalidRequest,
-                    "usage: wez-vtabs-store --db PATH",
-                ),
+                StoreError::new(ErrorCode::InvalidRequest, "usage: dot-term-store --db PATH"),
             );
         }
     };
@@ -40,8 +37,8 @@ fn run() -> Response {
             );
         }
     };
-    let result = vtabs_store::sqlite::open(&path)
-        .and_then(|mut connection| vtabs_store::sqlite::execute(&mut connection, &request));
+    let result = dot_term_store::sqlite::open(&path)
+        .and_then(|mut connection| dot_term_store::sqlite::execute(&mut connection, &request));
     match result {
         Ok(response) => response,
         Err(error) => Response::failure(request.request_id, error),
