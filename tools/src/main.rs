@@ -453,7 +453,7 @@ fn execute() -> Result<i32> {
             if cli.json {
                 println!("{}", json!({"error":format!("{error:#}"),"report":report}));
             }
-            eprintln!("dot-term: {error:#}\nreport: {}", report.display());
+            eprintln!("dot-term-cli: {error:#}\nreport: {}", report.display());
             if cli.timings {
                 eprintln!("{}", ctx.runner.timings());
             }
@@ -466,7 +466,7 @@ fn main() {
     let status = match execute() {
         Ok(status) => status,
         Err(error) => {
-            eprintln!("dot-term: {error:#}");
+            eprintln!("dot-term-cli: {error:#}");
             1
         }
     };

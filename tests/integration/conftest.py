@@ -22,9 +22,9 @@ def wezterm_binaries(pytestconfig):
     binaries = {
         name: directory / (name + suffix)
         for name in (
-            "wezterm-gui",
-            "wezterm",
-            "wezterm-mux-server",
+            "dot-term-gui",
+            "dot-term",
+            "dot-term-mux-server",
             "dot-term-store",
             "strip-ansi-escapes",
         )
@@ -48,10 +48,10 @@ def probe_factory(wezterm_binaries, headless_display, tmp_path):
     def create(name, domain="local", **options):
         probe = Probe(
             tmp_path / name,
-            wezterm_binaries["wezterm-gui"],
+            wezterm_binaries["dot-term-gui"],
             wezterm_binaries["dot-term-store"],
             domain,
-            server=wezterm_binaries["wezterm-mux-server"],
+            server=wezterm_binaries["dot-term-mux-server"],
             display=headless_display,
             **options,
         )

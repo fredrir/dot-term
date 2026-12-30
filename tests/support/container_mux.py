@@ -69,7 +69,7 @@ class ContainerSshMux:
         self.root.mkdir(mode=0o700, parents=True)
         staged = self.root / "bin"
         staged.mkdir()
-        for name in ("wezterm", "wezterm-mux-server"):
+        for name in ("dot-term", "dot-term-mux-server"):
             shutil.copy2(self.binaries[name], staged / name)
         self.key = self.root / "client_key"
         subprocess.run(
@@ -97,7 +97,7 @@ class ContainerSshMux:
             "--publish",
             "127.0.0.1::2222",
             "--mount",
-            f"type=bind,src={staged},dst=/opt/wezterm,ro",
+            f"type=bind,src={staged},dst=/opt/dot-term,ro",
             "--mount",
             f"type=bind,src={self.key}.pub,dst=/fixture-key.pub,ro",
             image,
@@ -149,8 +149,8 @@ class ContainerSshMux:
                     "username": "mux",
                     "multiplexing": "WezTerm",
                     "no_agent_auth": True,
-                    "remote_wezterm_path": "/opt/wezterm/wezterm",
-                    "override_proxy_command": "/opt/wezterm/wezterm --config-file /tmp/mux/mux.lua cli --no-auto-start proxy",
+                    "remote_wezterm_path": "/opt/dot-term/dot-term",
+                    "override_proxy_command": "/opt/dot-term/dot-term --config-file /tmp/mux/mux.lua cli --no-auto-start proxy",
                     "ssh_option": {
                         "identityfile": str(self.key),
                         "identitiesonly": "yes",
@@ -209,7 +209,7 @@ class ContainerSshMux:
             "--env",
             "WEZTERM_UNIX_SOCKET=/tmp/mux/mux.sock",
             self.name,
-            "/opt/wezterm/wezterm",
+            "/opt/dot-term/dot-term",
             "--config-file",
             "/tmp/mux/mux.lua",
             "cli",

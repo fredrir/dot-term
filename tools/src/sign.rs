@@ -11,7 +11,7 @@ use crate::state::Context;
 
 const DEVELOPER_ID: &str = "Developer ID Application: ";
 const BUNDLE_IDENTIFIER: &str = "com.github.wez.wezterm";
-const MAIN_EXECUTABLE: &str = "wezterm-gui";
+const MAIN_EXECUTABLE: &str = "dot-term-gui";
 const AD_HOC: &str = "-";
 
 struct Identity {

@@ -60,7 +60,7 @@ pub fn binary_dir(bundle: &Path) -> PathBuf {
 }
 
 pub fn tool_path(bundle: &Path) -> PathBuf {
-    binary_dir(bundle).join(executable_name("dot-term"))
+    binary_dir(bundle).join(executable_name("dot-term-cli"))
 }
 
 pub fn hash_file(path: &Path) -> Result<String> {
@@ -219,8 +219,8 @@ pub fn verify(bundle: &Path) -> Result<BuildMetadata> {
         "bundle checksum mismatch: contents or permissions changed"
     );
     let binaries = match metadata.role {
-        Role::Desktop => ["wezterm-gui", "dot-term-store"],
-        Role::Mux => ["wezterm", "wezterm-mux-server"],
+        Role::Desktop => ["dot-term-gui", "dot-term-store"],
+        Role::Mux => ["dot-term", "dot-term-mux-server"],
     };
     for required in binaries
         .map(|name| binary_dir(bundle).join(executable_name(name)))
@@ -519,7 +519,9 @@ fn package_from(
         if let Ok(content) = fs::read_to_string(&desktop_path) {
             let content = content
                 .replace("Name=WezTerm", &format!("Name={name}"))
-                .replace("Comment=Wez's Terminal Emulator", "Comment=DotTerm");
+                .replace("Comment=Wez's Terminal Emulator", "Comment=DotTerm")
+                .replace("TryExec=wezterm", "TryExec=dot-term")
+                .replace("Exec=wezterm ", "Exec=dot-term ");
             let _ = fs::write(&desktop_path, content);
         }
         let appdata_path = resources.join("wezterm.appdata.xml");
@@ -549,12 +551,12 @@ fn package_from(
         (
             &resources,
             "../../..",
-            "DotTerm.app/Contents/MacOS/dot-term",
+            "DotTerm.app/Contents/MacOS/dot-term-cli",
         )
     } else if cfg!(windows) {
-        (&bindir, ".", "dot-term.exe")
+        (&bindir, ".", "dot-term-cli.exe")
     } else {
-        (&bindir, "..", "bin/dot-term")
+        (&bindir, "..", "bin/dot-term-cli")
     };
     state::write_json(
         &marker_dir.join("bundle.json"),

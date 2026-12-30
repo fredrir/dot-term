@@ -63,11 +63,23 @@ impl Role {
     pub fn binaries(self) -> &'static [&'static str] {
         match self {
             Role::Desktop => &[
+                "dot-term-gui",
+                "dot-term",
+                "dot-term-mux-server",
+                "strip-ansi-escapes",
+                "dot-term-store",
+            ],
+            Role::Mux => &["dot-term", "dot-term-mux-server"],
+        }
+    }
+
+    pub fn upstream_packages(self) -> &'static [&'static str] {
+        match self {
+            Role::Desktop => &[
                 "wezterm-gui",
                 "wezterm",
                 "wezterm-mux-server",
                 "strip-ansi-escapes",
-                "dot-term-store",
             ],
             Role::Mux => &["wezterm", "wezterm-mux-server"],
         }

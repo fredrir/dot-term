@@ -208,7 +208,7 @@ pub fn test(ctx: &Context, suite: Suite, args: &[String]) -> Result<()> {
             && let Some(metadata) = &last
             && let Some(directory) = metadata
                 .artifacts
-                .get("wezterm-gui")
+                .get("dot-term-gui")
                 .and_then(|path| path.parent())
         {
             args.push(format!("--wezterm-bin-dir={}", directory.display()));
@@ -230,7 +230,7 @@ pub fn test(ctx: &Context, suite: Suite, args: &[String]) -> Result<()> {
             && requested.as_ref().and_then(|path| path.canonicalize().ok())
                 == metadata
                     .artifacts
-                    .get("wezterm-gui")
+                    .get("dot-term-gui")
                     .and_then(|path| path.parent())
                     .and_then(|path| path.canonicalize().ok())
         {

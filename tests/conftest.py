@@ -34,12 +34,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     group.addoption(
         "--wezterm-bin-dir",
         type=Path,
-        help="Use prebuilt WezTerm binaries from this directory",
+        help="Use prebuilt DotTerm binaries from this directory",
     )
     group.addoption(
         "--tools-bin",
         type=Path,
-        help="Use this prebuilt dot-term management CLI for tooling tests",
+        help="Use this prebuilt dot-term-cli management CLI for tooling tests",
     )
 
 
@@ -159,9 +159,9 @@ def tools_binary(
         binary = supplied.resolve()
     else:
         manifest = str(PROJECT_ROOT / "tools/Cargo.toml")
-        arguments = ["--manifest-path", manifest, "--bin", "dot-term"]
+        arguments = ["--manifest-path", manifest, "--bin", "dot-term-cli"]
         binary = cargo_build(tmp_path_factory, worker_id, "tools-binary", arguments)
-        binary /= f"dot-term{EXE}"
+        binary /= f"dot-term-cli{EXE}"
     if not binary.is_file():
         pytest.fail(f"Production management CLI is missing: {binary}")
     return binary

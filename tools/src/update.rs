@@ -310,11 +310,11 @@ pub fn update(
                 let tool = target
                     .join(env!("DOT_TERM_TARGET"))
                     .join("release")
-                    .join(bundle::executable_name("dot-term"));
+                    .join(bundle::executable_name("dot-term-cli"));
                 let mut compile = CommandSpec::new("cargo")
                     .args(["build", "--release", "--locked", "--manifest-path"])
                     .arg(checkout.join("tools/Cargo.toml"))
-                    .args(["--bin", "dot-term"])
+                    .args(["--bin", "dot-term-cli"])
                     .args(["--target", env!("DOT_TERM_TARGET")])
                     .cwd(&checkout)
                     .env("CARGO_TARGET_DIR", &target);

@@ -85,7 +85,7 @@ role = "mux"
 | `on` | Default `--on`; a machine's own `on` overrides it; `on = "archie"` is `local` on archie itself |
 | `host` | SSH host; the entry matching this machine's short hostname is `local` |
 | `platform` | `macos` or `distro[-version]`: `arch`, `ubuntu-26.04`, `debian-13`, `fedora` |
-| `role` | `desktop` (default) or `mux`: `wezterm`, `wezterm-mux-server`, `dot-term`; no app or GUI build |
+| `role` | `desktop` (default) or `mux`: `dot-term`, `dot-term-mux-server`, `dot-term-cli`; no app or GUI build |
 | Unreachable host | `Error: Unreachable (HOST)` before any work |
 | Upstream | `cache/upstream.json` pins every machine to the last deployed revision |
 
@@ -97,7 +97,7 @@ role = "mux"
 | Linux platform on a Mac | Docker Desktop with Rosetta, started in the background when needed |
 | macOS platform on a Linux host | Cross-compiled in a clang/lld container; packaged and signed on the Mac (`--prebuilt`) |
 | `test`/`lint`/`setup` | Sync working tree to `--on`, run there |
-| `status`/`--rollback` | `--to` machine's deployed `~/.local/bin/dot-term` |
+| `status`/`--rollback` | `--to` machine's deployed `~/.local/bin/dot-term-cli` |
 
 | Path | Value |
 | --- | --- |
@@ -144,7 +144,7 @@ cargo run --quiet --locked -p dot-term-core --features schema --bin gen-schema -
 | --- | --- |
 | Patch | `wezterm/patches/<entry>.patch`: one per top-level upstream directory or root file; any order |
 | Overlay | `wezterm/overlay/<path>`, copied to the same upstream path; must not exist upstream |
-| Tool-managed | `Cargo.toml`, `Cargo.lock`, `wezterm-gui/Cargo.toml`, `wezterm-gui/src/dot_term/`; never in `wezterm/` |
+| Tool-managed | `Cargo.toml`, `Cargo.lock`, `wezterm/Cargo.toml`, `wezterm-gui/Cargo.toml`, `wezterm-gui/src/dot_term/`, `wezterm-mux-server/Cargo.toml`; never in `wezterm/` |
 | Hook edit | Edit `cache/worktree`, then `cargo xtask patch export` |
 | Overlay edit | Edit `wezterm/overlay/<path>`; prepare copies changed files without reapplying patches |
 | Export | Refused if `wezterm/` changed since prepare; the next prepare reuses the worktree |
@@ -175,7 +175,7 @@ cargo run --quiet --locked -p dot-term-core --features schema --bin gen-schema -
 | `install/dot-term-launcher` | Stable dispatcher; versioned Rust tools own launch/update behavior |
 | MacOS launch entry | `install/dot-term.app` |
 | MacOS application | `just deploy` copies the active `DotTerm.app`; a replaced foreign app moves to `install/replaced` |
-| MacOS deploy links | `~/.local/bin` links to `wezterm{,-gui,-mux-server}`, `dot-term{,-store}` and `strip-ansi-escapes` |
+| MacOS deploy links | `~/.local/bin` links to `dot-term{,-gui,-mux-server,-cli,-store}` and `strip-ansi-escapes` |
 | MacOS deploy link target | Deployed `DotTerm.app/Contents/MacOS/NAME` |
 | MacOS signing | Keychain `Developer ID Application`, else ad-hoc; helpers as `com.github.wez.wezterm.NAME` |
 | MacOS local network | Consent keyed by real executable path and signing identifier; run binaries from the deployed app |
@@ -258,14 +258,14 @@ uv run --locked pytest -n 2 tests/integration --run-gui --run-container \
 
 ```sh
 uv run --locked python -m tests.scenarios.scenarios \
-  --gui /path/to/wezterm-gui --helper /path/to/dot-term-store \
+  --gui /path/to/dot-term-gui --helper /path/to/dot-term-store \
   --workspace --chrome --edge-cases --hooks --effects --capture
 
 uv run --locked python -m tests.scenarios.scenarios \
-  --gui /path/to/wezterm-gui --helper /path/to/dot-term-store --domain unix
+  --gui /path/to/dot-term-gui --helper /path/to/dot-term-store --domain unix
 
-uv run --locked python tests/scenarios/tls_fixture.py --mux-server /path/to/wezterm-mux-server -- \
-  --gui /path/to/wezterm-gui --helper /path/to/dot-term-store --workspace --effects
+uv run --locked python tests/scenarios/tls_fixture.py --mux-server /path/to/dot-term-mux-server -- \
+  --gui /path/to/dot-term-gui --helper /path/to/dot-term-store --workspace --effects
 ```
 
 | Scenario | Value |

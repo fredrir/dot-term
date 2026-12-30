@@ -18,11 +18,11 @@ def test_container_ssh_mux_domain(
         fixture.reject_unknown_key()
         probe = Probe(
             tmp_path / "ssh",
-            wezterm_binaries["wezterm-gui"],
+            wezterm_binaries["dot-term-gui"],
             wezterm_binaries["dot-term-store"],
             "ssh",
             ssh_config=domain,
-            server=wezterm_binaries["wezterm-mux-server"],
+            server=wezterm_binaries["dot-term-mux-server"],
             display=headless_display,
         )
         probe.start()

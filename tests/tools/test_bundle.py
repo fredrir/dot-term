@@ -54,12 +54,12 @@ def test_package_assembles_platform_runtime_assets_tool_and_reproducible_source(
     bundle = Path(result["bundle"])
     binaries = binary_dir(bundle)
     names = (
-        "wezterm-gui",
-        "wezterm",
-        "wezterm-mux-server",
+        "dot-term-gui",
+        "dot-term",
+        "dot-term-mux-server",
         "strip-ansi-escapes",
         "dot-term-store",
-        "dot-term",
+        "dot-term-cli",
     )
     for name in names:
         assert (binaries / executable_name(name)).is_file()
@@ -69,7 +69,7 @@ def test_package_assembles_platform_runtime_assets_tool_and_reproducible_source(
     marker_dir = resources if sys.platform == "darwin" else binaries
     marker = json.loads((marker_dir / "bundle.json").read_text())
     assert (marker_dir / marker["root"]).resolve() == bundle.resolve()
-    assert bundle / marker["tool"] == binaries / executable_name("dot-term")
+    assert bundle / marker["tool"] == binaries / executable_name("dot-term-cli")
     assert marker["mux_digest"] == json.loads((bundle / "build.json").read_text())["mux_digest"]
     assert marker["mux_digest"]
     assert (resources / "licenses/WezTerm-LICENSE.md").is_file()
@@ -93,7 +93,7 @@ def test_package_assembles_platform_runtime_assets_tool_and_reproducible_source(
         app = Path(calls[-1][-1])
         assert app.name == "DotTerm.app"
         assert [Path(call[-1]).relative_to(app) for call in signed] == [
-            *(Path("Contents/MacOS") / name for name in sorted(names) if name != "wezterm-gui"),
+            *(Path("Contents/MacOS") / name for name in sorted(names) if name != "dot-term-gui"),
             Path("."),
         ]
         assert all(call[call.index("--sign") + 1] == signer for call in signed)
@@ -102,6 +102,9 @@ def test_package_assembles_platform_runtime_assets_tool_and_reproducible_source(
         assert (bundle / "etc/profile.d/wezterm.sh").is_file()
         assert (bundle / "share/bash-completion/completions/wezterm").is_file()
         assert (bundle / "share/zsh/site-functions/_wezterm").is_file()
-        assert "Name=DotTerm\n" in (resources / "wezterm.desktop").read_text()
+        desktop = (resources / "wezterm.desktop").read_text()
+        assert "Name=DotTerm\n" in desktop
+        assert "TryExec=dot-term\n" in desktop
+        assert "Exec=dot-term start --cwd .\n" in desktop
         assert (resources / "icons/terminal.png").read_bytes().startswith(b"\x89PNG")
     tools_sandbox.run("verify", "--bundle", bundle)

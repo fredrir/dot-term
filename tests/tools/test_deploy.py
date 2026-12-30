@@ -10,10 +10,10 @@ from tests.tools.support import binary_dir, executable_name
 pytestmark = pytest.mark.rust
 
 LINKED_BINARIES = (
-    "wezterm",
-    "wezterm-gui",
-    "wezterm-mux-server",
     "dot-term",
+    "dot-term-gui",
+    "dot-term-mux-server",
+    "dot-term-cli",
     "dot-term-store",
     "strip-ansi-escapes",
 )
@@ -43,27 +43,39 @@ def test_deploy_preserves_a_foreign_application_once_and_refreshes_its_own_copie
     app = applications / "DotTerm.app"
     (app / "Contents/MacOS").mkdir(parents=True)
     (app / "Contents/Info.plist").write_text("stock")
-    (app / "Contents/MacOS/wezterm-gui").write_text("stock binary")
+    (app / "Contents/MacOS/dot-term-gui").write_text("stock binary")
     legacy = applications / "WezTerm.app"
     (legacy / "Contents/Resources").mkdir(parents=True)
     (legacy / "Contents/Resources/bundle.json").write_text("{}")
+    bin_dir = tmp_path / "home/.local/bin"
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "wezterm").symlink_to(app / "Contents/MacOS/wezterm")
+    (bin_dir / "wezterm-gui").symlink_to(app / "Contents/MacOS/wezterm-gui")
+    foreign_mux = tmp_path / "stock-mux"
+    foreign_mux.write_text("stock")
+    (bin_dir / "wezterm-mux-server").symlink_to(foreign_mux)
 
     result = sandbox_home.json("deploy", "--bundle", bundle_factory("first"), "--app", app)
 
     assert state(sandbox_home.install, "active")["id"] == "first"
     assert result["app"]["replaced"]["kind"] == "foreign"
     assert not legacy.exists()
+    assert not (bin_dir / "wezterm").exists()
+    assert not (bin_dir / "wezterm").is_symlink()
+    assert not (bin_dir / "wezterm-gui").exists()
+    assert not (bin_dir / "wezterm-gui").is_symlink()
+    assert (bin_dir / "wezterm-mux-server").resolve() == foreign_mux.resolve()
     preserved = sandbox_home.install / "replaced/DotTerm.app"
     assert (preserved / "Contents/Info.plist").read_text() == "stock"
-    gui = app / "Contents/MacOS" / executable_name("wezterm-gui")
-    assert gui.read_bytes() == installed(sandbox_home, "first", "wezterm-gui").read_bytes()
+    gui = app / "Contents/MacOS" / executable_name("dot-term-gui")
+    assert gui.read_bytes() == installed(sandbox_home, "first", "dot-term-gui").read_bytes()
     assert (app / "Contents/Resources/bundle.json").is_file()
 
     result = sandbox_home.json("deploy", "--bundle", bundle_factory("second"), "--app", app)
 
     assert state(sandbox_home.install, "active")["id"] == "second"
     assert result["app"]["replaced"]["kind"] == "previous"
-    assert gui.read_bytes() == installed(sandbox_home, "second", "wezterm-gui").read_bytes()
+    assert gui.read_bytes() == installed(sandbox_home, "second", "dot-term-gui").read_bytes()
     assert (preserved / "Contents/Info.plist").read_text() == "stock"
     assert [path.name for path in applications.iterdir()] == ["DotTerm.app"]
     for name in LINKED_BINARIES:
@@ -81,7 +93,9 @@ def test_deploy_shadows_the_packaged_desktop_entry_and_cli_once(
     entry.write_text("[Desktop Entry]\nName=Stock\n")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    (bin_dir / "wezterm").write_text("stock cli")
+    (bin_dir / "dot-term").write_text("stock cli")
+    (bin_dir / "wezterm").symlink_to(sandbox_home.install / "versions/old/bin/wezterm")
+    (bin_dir / "wezterm-gui").write_text("foreign gui")
 
     result = sandbox_home.json(
         "deploy", "--bundle", bundle_factory("first"), "--app", entry, "--bin", bin_dir
@@ -97,13 +111,15 @@ def test_deploy_shadows_the_packaged_desktop_entry_and_cli_once(
     assert (
         replaced / "org.wezfurlong.wezterm.desktop"
     ).read_text() == "[Desktop Entry]\nName=Stock\n"
-    assert (replaced / "wezterm").read_text() == "stock cli"
+    assert (replaced / "dot-term").read_text() == "stock cli"
+    assert not (bin_dir / "wezterm").is_symlink()
+    assert (bin_dir / "wezterm-gui").read_text() == "foreign gui"
     for name in LINKED_BINARIES:
         link = bin_dir / name
         assert link.is_symlink()
         assert link.resolve() == installed(sandbox_home, "first", name).resolve()
-    assert [link["replaced"] for link in result["links"]] == [
-        {"kind": "foreign", "preserved": str(replaced / "wezterm")},
+    assert [link["replaced"] for link in result["links"][: len(LINKED_BINARIES)]] == [
+        {"kind": "foreign", "preserved": str(replaced / "dot-term")},
         *[None] * (len(LINKED_BINARIES) - 1),
     ]
 
@@ -116,8 +132,10 @@ def test_deploy_shadows_the_packaged_desktop_entry_and_cli_once(
     assert all(link["replaced"] == {"kind": "previous"} for link in result["links"])
     for name in LINKED_BINARIES:
         assert (bin_dir / name).resolve() == installed(sandbox_home, "second", name).resolve()
-    assert (replaced / "wezterm").read_text() == "stock cli"
-    assert sorted(path.name for path in bin_dir.iterdir()) == sorted(LINKED_BINARIES)
+    assert (replaced / "dot-term").read_text() == "stock cli"
+    assert sorted(path.name for path in bin_dir.iterdir()) == sorted(
+        [*LINKED_BINARIES, "wezterm-gui"]
+    )
     # update-desktop-database may add its cache beside the entry; no retired copies remain.
     assert not [path.name for path in entry.parent.iterdir() if ".retired-" in path.name]
 
@@ -159,8 +177,8 @@ def test_mux_bundle_links_only_the_cli_and_server(sandbox_home, bundle_factory, 
     assert not app.exists() or not any((app / "Contents/MacOS").iterdir())
     assert sorted(path.name for path in bin_dir.iterdir()) == [
         "dot-term",
-        "wezterm",
-        "wezterm-mux-server",
+        "dot-term-cli",
+        "dot-term-mux-server",
     ]
     assert not (sandbox_home.install / "dot-term").exists()
     assert not (sandbox_home.install / "dot-term.desktop").exists()

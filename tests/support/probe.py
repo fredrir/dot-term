@@ -211,7 +211,7 @@ class Probe:
         binaries.mkdir()
         shutil.copy2(gui, binaries / gui.name)
         server = server or gui.with_name(
-            "wezterm-mux-server.exe" if os.name == "nt" else "wezterm-mux-server"
+            "dot-term-mux-server.exe" if os.name == "nt" else "dot-term-mux-server"
         )
         if server.is_file():
             shutil.copy2(server, binaries / server.name)
@@ -264,7 +264,7 @@ class Probe:
         if self.domain == "unix":
             if os.name == "nt":
                 raise RuntimeError("Unix mux is unavailable on Windows; use local or SSH")
-            server = self.gui.with_name("wezterm-mux-server")
+            server = self.gui.with_name("dot-term-mux-server")
             mux = self.start_process([server, "--config-file", self.config], "mux.log")
             wait_until(
                 (self.root / "mux.sock").exists,

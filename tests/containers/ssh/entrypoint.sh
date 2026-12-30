@@ -14,7 +14,7 @@ return {
   unix_domains = {{name = 'container-mux', socket_path = '/tmp/mux/mux.sock', no_serve_automatically = true}},
 }
 LUA
-runuser -u mux -- /opt/wezterm/wezterm-mux-server --config-file /tmp/mux/mux.lua 2>&1 &
+runuser -u mux -- /opt/dot-term/dot-term-mux-server --config-file /tmp/mux/mux.lua 2>&1 &
 cat >/tmp/sshd_config <<'SSH'
 Port 2222
 ListenAddress 0.0.0.0
@@ -33,6 +33,6 @@ X11Forwarding no
 PermitRootLogin no
 PrintMotd no
 LogLevel VERBOSE
-ForceCommand env WEZTERM_UNIX_SOCKET=/tmp/mux/mux.sock /opt/wezterm/wezterm --config-file /tmp/mux/mux.lua cli --no-auto-start proxy
+ForceCommand env WEZTERM_UNIX_SOCKET=/tmp/mux/mux.sock /opt/dot-term/dot-term --config-file /tmp/mux/mux.lua cli --no-auto-start proxy
 SSH
 exec "$sshd" -D -e -f /tmp/sshd_config

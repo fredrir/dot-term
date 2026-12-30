@@ -6,7 +6,7 @@ use crate::state::Role;
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "dot-term",
+    name = "dot-term-cli",
     version = env!("DOT_TERM_VERSION"),
     about = "Build, validate and manage DotTerm bundles"
 )]

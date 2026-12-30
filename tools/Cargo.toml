@@ -5,7 +5,7 @@ publish = false
 autotests = false
 
 [[bin]]
-name = "dot-term"
+name = "dot-term-cli"
 path = "src/main.rs"
 
 [dependencies]

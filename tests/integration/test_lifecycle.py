@@ -32,7 +32,7 @@ def test_start_render_and_shutdown(probe_factory, headless_display, tmp_path, do
 @pytest.mark.gui
 def test_mutual_tls_tab_lifecycle(wezterm_binaries, probe_factory, tmp_path):
     with ExitStack() as cleanup:
-        server = LocalTlsMux(tmp_path / "server", wezterm_binaries["wezterm-mux-server"])
+        server = LocalTlsMux(tmp_path / "server", wezterm_binaries["dot-term-mux-server"])
         cleanup.callback(server.close)
         domain = server.start()
         assert server.protocol in {"TLSv1.2", "TLSv1.3"}
@@ -53,7 +53,7 @@ def test_detaching_the_last_pane_quits_and_reconnecting_starts_fresh(
     wezterm_binaries, probe_factory, hidden
 ):
     probe = probe_factory("unix", "unix")
-    cli = WeztermCli(wezterm_binaries["wezterm"], probe.config, probe.root / "mux.sock", probe.env)
+    cli = WeztermCli(wezterm_binaries["dot-term"], probe.config, probe.root / "mux.sock", probe.env)
 
     def workspaces():
         return sorted(pane["workspace"] for pane in cli.panes())
@@ -126,11 +126,11 @@ def test_tab_search_lists_and_adopts_unadopted_remote_panes(
         }
 
     with ExitStack() as cleanup:
-        remote = LocalTlsMux(tmp_path / "remote", wezterm_binaries["wezterm-mux-server"])
+        remote = LocalTlsMux(tmp_path / "remote", wezterm_binaries["dot-term-mux-server"])
         cleanup.callback(remote.close)
         remote.start()
         remote_cli = WeztermCli(
-            wezterm_binaries["wezterm"], remote.config, remote.root / "mux.sock", isolated_env
+            wezterm_binaries["dot-term"], remote.config, remote.root / "mux.sock", isolated_env
         )
         peer = remote_cli.proxy_domain("peer", local_pane_layout=True)
         probe = probe_factory(

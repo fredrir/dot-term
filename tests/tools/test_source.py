@@ -30,7 +30,12 @@ def test_prepare_applies_ordered_patches_and_wires_project_dependencies(
     assert "default-features = false" in manifest
     assert "dot-term-app" in manifest
     assert "dot-term-store" in manifest
+    assert 'name = "dot-term-gui"' in manifest
     assert manifest.count("termwiz") == 1
+    assert 'name = "dot-term"' in (checkout / "wezterm/Cargo.toml").read_text()
+    assert (
+        'name = "dot-term-mux-server"' in (checkout / "wezterm-mux-server/Cargo.toml").read_text()
+    )
     assert (checkout / "wezterm-gui/src/dot_term/src/storage.rs").read_text() == (
         "pub fn fixture() {}\n"
     )
@@ -106,4 +111,6 @@ def test_exported_patches_reproduce_worktree_edits(tools_sandbox, local_upstream
     assert (replay / "wezterm-gui/src/main.rs").read_text() == edited
     assert (replay / "patch-target.txt").read_text() == "second\n"
     assert "dot-term" not in (replay / "wezterm-gui/Cargo.toml").read_text()
+    assert "dot-term" not in (replay / "wezterm/Cargo.toml").read_text()
+    assert "dot-term" not in (replay / "wezterm-mux-server/Cargo.toml").read_text()
     assert (tools_sandbox.root / "wezterm/overlay/wezterm-gui/src/added.rs").read_text() == added

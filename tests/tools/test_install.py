@@ -20,7 +20,9 @@ def test_launch_promotes_complete_pending_version_and_forwards_literal_arguments
     tools_sandbox, bundle_factory
 ):
     tools_sandbox.run("install", "--bundle", bundle_factory("first"))
-    original = binary_dir(tools_sandbox.install / "versions/first") / executable_name("wezterm-gui")
+    original = binary_dir(tools_sandbox.install / "versions/first") / executable_name(
+        "dot-term-gui"
+    )
     contents = original.read_bytes()
     tools_sandbox.run("install", "--bundle", bundle_factory("second"), "--stage-only")
     assert state(tools_sandbox.install, "active")["id"] == "first"
@@ -49,7 +51,7 @@ def test_launch_rejects_incomplete_pending_bundle_and_preserves_active(
     tools_sandbox.run("install", "--bundle", bundle_factory("first"))
     tools_sandbox.run("install", "--bundle", bundle_factory("second"), "--stage-only")
     incomplete = tools_sandbox.install / "versions/second"
-    (binary_dir(incomplete) / executable_name("wezterm-gui")).unlink()
+    (binary_dir(incomplete) / executable_name("dot-term-gui")).unlink()
 
     result = tools_sandbox.run("launch", check=False)
 
@@ -74,7 +76,7 @@ def test_install_rejects_path_traversal_in_bundle_id(tools_sandbox, bundle_facto
 
 def test_install_rejects_modified_bundle_without_publishing_state(tools_sandbox, bundle_factory):
     bundle = bundle_factory("damaged")
-    executable = binary_dir(bundle) / executable_name("wezterm-gui")
+    executable = binary_dir(bundle) / executable_name("dot-term-gui")
     executable.write_bytes(b"different application")
 
     result = tools_sandbox.run("install", "--bundle", bundle, check=False)

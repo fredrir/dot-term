@@ -512,7 +512,7 @@ end)
 """,
     )
     gui = GuiInput(probe, tmp_path)
-    cli = WeztermCli(wezterm_binaries["wezterm"], probe.config, probe.root / "mux.sock", probe.env)
+    cli = WeztermCli(wezterm_binaries["dot-term"], probe.config, probe.root / "mux.sock", probe.env)
     project = probe.root / "project dir"
     project.mkdir()
 

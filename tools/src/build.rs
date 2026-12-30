@@ -576,7 +576,7 @@ pub fn build(ctx: &Context) -> Result<BuildMetadata> {
     if replay.is_some() {
         application = application.arg("--locked");
     }
-    for package in binaries.iter().filter(|name| **name != "dot-term-store") {
+    for package in ctx.role.upstream_packages() {
         application = application.args(["-p", package]);
     }
     if let Some(target) = &requested {
@@ -615,7 +615,7 @@ pub fn build(ctx: &Context) -> Result<BuildMetadata> {
 
     #[cfg(windows)]
     {
-        let binaries = artifacts["wezterm-gui"]
+        let binaries = artifacts["dot-term-gui"]
             .parent()
             .context("executable parent missing")?;
         crate::bundle::copy_windows_runtime(
@@ -703,15 +703,15 @@ pub fn prebuilt(ctx: &Context, metadata: &BuildMetadata, output: &Path) -> Resul
             "-p",
             "tools",
             "--bin",
-            "dot-term",
+            "dot-term-cli",
             "--target",
             &metadata.target,
         ]);
     let mut tools = BTreeMap::new();
-    collect_artifacts(&ctx.runner.capture(tool)?, &["dot-term"], &mut tools)?;
+    collect_artifacts(&ctx.runner.capture(tool)?, &["dot-term-cli"], &mut tools)?;
     let tool = tools
-        .remove("dot-term")
-        .context("Cargo did not produce dot-term")?;
+        .remove("dot-term-cli")
+        .context("Cargo did not produce dot-term-cli")?;
 
     let destination = output.join(format!("dot-term-prebuilt-{}", metadata.id));
     if destination.exists() {
@@ -726,7 +726,7 @@ pub fn prebuilt(ctx: &Context, metadata: &BuildMetadata, output: &Path) -> Resul
             .artifacts
             .insert(name.clone(), Path::new("bin").join(name));
     }
-    fs::copy(&tool, bin.join("dot-term"))?;
+    fs::copy(&tool, bin.join("dot-term-cli"))?;
     let assets = destination.join("worktree");
     for item in PREBUILT_ASSETS {
         let from = worktree.join(item);
@@ -752,7 +752,7 @@ pub fn prebuilt(ctx: &Context, metadata: &BuildMetadata, output: &Path) -> Resul
     relative.write(&destination)?;
     state::write_json(
         &destination.join("prebuilt.json"),
-        &json!({"tool": "bin/dot-term", "target": metadata.target}),
+        &json!({"tool": "bin/dot-term-cli", "target": metadata.target}),
     )?;
     Ok(destination)
 }

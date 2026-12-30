@@ -64,14 +64,14 @@ def create_bundle(
     (source / "tools/Cargo.toml").write_text(
         '[package]\nname = "tools"\nversion = "0.1.0"\n', encoding="utf-8"
     )
-    shutil.copy2(tools_binary, binaries / executable_name("dot-term"))
+    shutil.copy2(tools_binary, binaries / executable_name("dot-term-cli"))
     executables = (
-        ("wezterm", "wezterm-mux-server")
+        ("dot-term", "dot-term-mux-server")
         if role == "mux"
         else (
-            "wezterm-gui",
-            "wezterm",
-            "wezterm-mux-server",
+            "dot-term-gui",
+            "dot-term",
+            "dot-term-mux-server",
             "dot-term-store",
             "strip-ansi-escapes",
         )
@@ -103,7 +103,7 @@ def create_bundle(
                 "root": os.path.relpath(bundle, marker_dir),
                 "capability": 1,
                 "updater_protocol": 1,
-                "tool": (binaries / executable_name("dot-term")).relative_to(bundle).as_posix(),
+                "tool": (binaries / executable_name("dot-term-cli")).relative_to(bundle).as_posix(),
             }
         ),
         encoding="utf-8",

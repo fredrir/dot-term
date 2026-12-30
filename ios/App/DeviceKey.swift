@@ -11,7 +11,7 @@ final class DeviceKey {
 
     static let proxyCommand =
         "env WEZTERM_UNIX_SOCKET=$HOME/.local/share/wezterm/localmux.sock "
-        + "$HOME/.local/bin/wezterm cli --prefer-mux --no-auto-start proxy"
+        + "$HOME/.local/bin/dot-term cli --prefer-mux --no-auto-start proxy"
 
     private let context = LAContext()
     private var loaded: NIOSSHPrivateKey?

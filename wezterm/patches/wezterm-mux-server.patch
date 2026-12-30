@@ -1,8 +1,16 @@
 diff --git a/wezterm-mux-server/src/main.rs b/wezterm-mux-server/src/main.rs
-index ba6e66fec3b4b5c9497e58e14e5cda7fb50a83d0..e8d03da6603b8eb63bd42583f1f0137d0696a33d 100644
+index ba6e66fec3b4b5c9497e58e14e5cda7fb50a83d0..07ba3239351e972dbe6b908df955da477e4aaaae 100644
 --- a/wezterm-mux-server/src/main.rs
 +++ b/wezterm-mux-server/src/main.rs
-@@ -77,6 +77,7 @@ fn run() -> anyhow::Result<()> {
+@@ -16,6 +16,7 @@ mod daemonize;
+ 
+ #[derive(Debug, Parser)]
+ #[command(
++    name = "dot-term-mux-server",
+     about = "Wez's Terminal Emulator\nhttp://github.com/wezterm/wezterm",
+     version = config::wezterm_version(),
+     trailing_var_arg = true,
+@@ -77,6 +78,7 @@ fn run() -> anyhow::Result<()> {
  
      //stats::Stats::init()?;
      config::designate_this_as_the_main_thread();
@@ -10,7 +18,7 @@ index ba6e66fec3b4b5c9497e58e14e5cda7fb50a83d0..e8d03da6603b8eb63bd42583f1f0137d
      let _saver = umask::UmaskSaver::new();
  
      let opts = Opt::parse();
-@@ -310,7 +311,12 @@ mod ossl;
+@@ -310,7 +312,12 @@ mod ossl;
  
  pub fn spawn_listener() -> anyhow::Result<()> {
      let config = configuration();

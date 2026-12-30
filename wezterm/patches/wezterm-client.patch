@@ -1,5 +1,5 @@
 diff --git a/wezterm-client/src/client.rs b/wezterm-client/src/client.rs
-index df3351365d125f21db6bc987fcbf4d3a61fefe5f..f8416b373a00dcb44ccffcc63396fa52da14fb89 100644
+index df3351365d125f21db6bc987fcbf4d3a61fefe5f..bae3b991c79053b5a3673819df461a5cb31bb090 100644
 --- a/wezterm-client/src/client.rs
 +++ b/wezterm-client/src/client.rs
 @@ -141,11 +141,16 @@ async fn process_unilateral_inner_async(
@@ -19,6 +19,15 @@ index df3351365d125f21db6bc987fcbf4d3a61fefe5f..f8416b373a00dcb44ccffcc63396fa52
          None => {
              log::debug!("got {decoded:?}, pane not found locally, resync");
              client_domain.resync().await?;
+@@ -671,7 +676,7 @@ impl Reconnectable {
+     /// any given shell syntax will help us provide a more meaningful
+     /// message to the user.
+     fn wezterm_bin_path(path: &Option<String>) -> String {
+-        path.as_deref().unwrap_or("wezterm").to_string()
++        path.as_deref().unwrap_or("dot-term").to_string()
+     }
+ 
+     fn ssh_connect(
 @@ -1038,6 +1043,19 @@ impl Reconnectable {
  }
  

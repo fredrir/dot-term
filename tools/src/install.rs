@@ -25,7 +25,7 @@ fn pointer(root: &Path, name: &str) -> Result<Option<Pointer>> {
 }
 
 pub fn gui_path(bundle: &Path) -> PathBuf {
-    bundle::binary_dir(bundle).join(bundle::executable_name("wezterm-gui"))
+    bundle::binary_dir(bundle).join(bundle::executable_name("dot-term-gui"))
 }
 
 fn remove_if_exists(path: &Path) -> Result<()> {
@@ -80,7 +80,7 @@ pub fn install(ctx: &Context, bundle: &Path, stage_only: bool) -> Result<PathBuf
     }
     state::write_json(
         &ctx.install.join("runtime.json"),
-        &json!({"updater_protocol":1,"tool":"dot-term","launcher_protocol":1}),
+        &json!({"updater_protocol":1,"tool":"dot-term-cli","launcher_protocol":1}),
     )?;
     Ok(destination)
 }
@@ -224,13 +224,20 @@ pub(crate) fn desktop_entry(name: &str, dispatcher: &Path, bundle: &Path, extra:
 fn install_entry(root: &Path, bundle: &Path) -> Result<()> {
     let root = root.canonicalize()?;
     let dispatcher = dispatcher(&root)?;
-    if !dispatcher.exists() {
+    let tool = bundle::tool_path(bundle);
+    let update_dispatcher = !dispatcher.exists()
+        || (cfg!(unix) && bundle::hash_file(&dispatcher).ok() != Some(bundle::hash_file(&tool)?));
+    if update_dispatcher {
         let temporary = tempfile::NamedTempFile::new_in(&root)?;
-        fs::copy(bundle::tool_path(bundle), temporary.path())?;
+        fs::copy(&tool, temporary.path())?;
         temporary.as_file().sync_all()?;
-        temporary.persist_noclobber(&dispatcher)?;
+        if cfg!(unix) {
+            temporary.persist(&dispatcher)?;
+        } else {
+            temporary.persist_noclobber(&dispatcher)?;
+        }
     }
-    // Installed once and never replaced, since Windows cannot replace a running .exe.
+    // On Windows, installed once and never replaced, since Windows cannot replace a running .exe.
     if cfg!(windows) {
         atomic_text(
             &root.join("dot-term.cmd"),

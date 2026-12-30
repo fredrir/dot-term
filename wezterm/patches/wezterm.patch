@@ -78,3 +78,27 @@ index b9325957b1ec065f091bf0c4a860c7b5a8fce272..f34f4c2656c7fd0ba3ea601615578bf2
          CliSubCommand::SendText(cmd) => cmd.run(client).await,
          CliSubCommand::GetText(cmd) => cmd.run(client).await,
          CliSubCommand::SpawnCommand(cmd) => cmd.run(client, &crate::init_config(opts)?).await,
+diff --git a/wezterm/src/main.rs b/wezterm/src/main.rs
+index 0661d803d66854c6393ee1f4cf56b862926a6961..6b875b6e70e3385356aadfb4ec798d06e279f214 100644
+--- a/wezterm/src/main.rs
++++ b/wezterm/src/main.rs
+@@ -23,6 +23,7 @@ mod cli;
+ 
+ #[derive(Debug, Parser)]
+ #[command(
++    name = "dot-term",
+     about = "Wez's Terminal Emulator\nhttp://github.com/wezterm/wezterm",
+     version = wezterm_version()
+ )]
+@@ -772,9 +773,9 @@ fn delegate_to_gui(saver: UmaskSaver) -> anyhow::Result<()> {
+     drop(saver);
+ 
+     let exe_name = if cfg!(windows) {
+-        "wezterm-gui.exe"
++        "dot-term-gui.exe"
+     } else {
+-        "wezterm-gui"
++        "dot-term-gui"
+     };
+ 
+     let exe = std::env::current_exe()?

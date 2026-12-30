@@ -12,18 +12,19 @@ use crate::state::{BuildMetadata, Context, Lock, Role};
 use crate::{build, bundle, install};
 
 const DESKTOP_MARKER: &str = "X-DotTerm-Install=";
+const LEGACY_LINKS: &[&str] = &["wezterm", "wezterm-gui", "wezterm-mux-server"];
 
 fn linked(role: Role) -> &'static [&'static str] {
     match role {
         Role::Desktop => &[
-            "wezterm",
-            "wezterm-gui",
-            "wezterm-mux-server",
             "dot-term",
+            "dot-term-gui",
+            "dot-term-mux-server",
+            "dot-term-cli",
             "dot-term-store",
             "strip-ansi-escapes",
         ],
-        Role::Mux => &["wezterm", "wezterm-mux-server", "dot-term"],
+        Role::Mux => &["dot-term", "dot-term-mux-server", "dot-term-cli"],
     }
 }
 
@@ -171,7 +172,7 @@ fn place_app(ctx: &Context, installed: &Path, app: &Path) -> Result<Value> {
         }
         return Err(error).with_context(|| format!("placing {}", app.display()));
     }
-    for name in ["wezterm-gui", "dot-term"] {
+    for name in ["dot-term-gui", "dot-term", "dot-term-cli"] {
         let relative = Path::new("Contents/MacOS").join(bundle::executable_name(name));
         ensure!(
             bundle::hash_file(&app.join(&relative))? == bundle::hash_file(&source.join(&relative))?,
@@ -233,13 +234,16 @@ fn place_links(ctx: &Context, binaries: &Path, bin: &Path, role: Role) -> Result
         symlink(&target, &link)?;
         links.push(json!({"path": link, "target": target, "replaced": finish(retired)?}));
     }
-    // A role change leaves own links to binaries this version does not have.
+    // A role change or rename leaves own links to binaries this version no longer links.
     for name in linked(Role::Desktop)
         .iter()
         .filter(|name| !linked(role).contains(name))
+        .chain(LEGACY_LINKS)
     {
         let link = bin.join(bundle::executable_name(name));
-        if fs::read_link(&link).is_ok_and(|current| current.starts_with(&ctx.install)) {
+        if fs::read_link(&link)
+            .is_ok_and(|current| current.starts_with(&ctx.install) || current.starts_with(binaries))
+        {
             fs::remove_file(&link)?;
             links.push(json!({"path": link, "removed": true}));
         }

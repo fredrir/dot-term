@@ -48,7 +48,7 @@ index 2c9adf57f8ec6a99b0938c4d02d8bb60e1851d7c..4d6bbd661f3a836b1aa81a0300e4c1ab
      pub read_timeout: Duration,
  
 diff --git a/config/src/unix.rs b/config/src/unix.rs
-index 123691987ce30093bead1ccee0110c3145fcabd5..aa18e37caee16e2f0aa0b2c2570a3bca11d7ee94 100644
+index 123691987ce30093bead1ccee0110c3145fcabd5..1169a7e13fd2f8fdb49d85568eef611f45633838 100644
 --- a/config/src/unix.rs
 +++ b/config/src/unix.rs
 @@ -20,6 +20,10 @@ pub struct UnixDomain {
@@ -70,3 +70,15 @@ index 123691987ce30093bead1ccee0110c3145fcabd5..aa18e37caee16e2f0aa0b2c2570a3bca
              no_serve_automatically: false,
              serve_command: None,
              skip_permissions_check: false,
+@@ -119,9 +124,9 @@ impl UnixDomain {
+             None => Ok(vec![
+                 std::env::current_exe()?
+                     .with_file_name(if cfg!(windows) {
+-                        "wezterm-mux-server.exe"
++                        "dot-term-mux-server.exe"
+                     } else {
+-                        "wezterm-mux-server"
++                        "dot-term-mux-server"
+                     })
+                     .into_os_string(),
+                 OsString::from("--daemonize"),

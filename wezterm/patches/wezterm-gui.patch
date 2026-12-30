@@ -190,7 +190,7 @@ index 04c842606f4a8e815c20feda3e78697dc7a7e39d..8fbd35d152a972c72c50f5f6b610e58e
  
          let workspace = mux.active_workspace_for_client(&self.client_id);
 diff --git a/wezterm-gui/src/main.rs b/wezterm-gui/src/main.rs
-index 5e7ca47b34740368a5d3847761b645e635e7157c..450a72ec268f3d615fec7b51296887a9a1f94c3c 100644
+index 5e7ca47b34740368a5d3847761b645e635e7157c..de159ad3319e2c3d001bcb10472078d292cb71d0 100644
 --- a/wezterm-gui/src/main.rs
 +++ b/wezterm-gui/src/main.rs
 @@ -37,6 +37,8 @@ use wezterm_toast_notification::*;
@@ -202,7 +202,15 @@ index 5e7ca47b34740368a5d3847761b645e635e7157c..450a72ec268f3d615fec7b51296887a9
  mod download;
  mod frontend;
  mod glyphcache;
-@@ -277,7 +279,10 @@ fn have_panes_in_domain_and_ws(domain: &Arc<dyn Domain>, workspace: &Option<Stri
+@@ -67,6 +69,7 @@ pub use termwindow::{set_window_class, set_window_position, TermWindow, ICON_DAT
+ 
+ #[derive(Debug, Parser)]
+ #[command(
++    name = "dot-term-gui",
+     about = "Wez's Terminal Emulator\nhttp://github.com/wezterm/wezterm",
+     version = config::wezterm_version()
+ )]
+@@ -277,7 +280,10 @@ fn have_panes_in_domain_and_ws(domain: &Arc<dyn Domain>, workspace: &Option<Stri
          }
          false
      } else {
@@ -214,6 +222,15 @@ index 5e7ca47b34740368a5d3847761b645e635e7157c..450a72ec268f3d615fec7b51296887a9
      }
  }
  
+@@ -1233,7 +1239,7 @@ fn run() -> anyhow::Result<()> {
+         Some(sub) => sub,
+         None => {
+             // Need to fake an argv0
+-            let mut argv = vec!["wezterm-gui".to_string()];
++            let mut argv = vec!["dot-term-gui".to_string()];
+             for a in &config.default_gui_startup_args {
+                 argv.push(a.clone());
+             }
 diff --git a/wezterm-gui/src/overlay/confirm_close_pane.rs b/wezterm-gui/src/overlay/confirm_close_pane.rs
 index 17d6488b16db872a941305747725ef40dbf8cda2..97962715d48c2555169d23cf11f2ea47578a870f 100644
 --- a/wezterm-gui/src/overlay/confirm_close_pane.rs

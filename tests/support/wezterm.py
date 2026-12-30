@@ -35,7 +35,7 @@ class WeztermCli:
         return json.loads(self("adopt-pane", "--domain-name", domain, "--list", "--format", "json"))
 
     def proxy_domain(self, name: str, **options) -> dict:
-        # Stands in for `ssh -T HOST wezterm cli proxy`.
+        # Stands in for `ssh -T HOST dot-term cli proxy`.
         proxy = ["/usr/bin/env", f"WEZTERM_UNIX_SOCKET={self.socket}", *self.command, "proxy"]
         return {"name": name, "proxy_command": proxy, **options}
 
@@ -65,12 +65,12 @@ class MuxServer:
             + "]=])}\n"
         )
         self.env = {**clean_env(environment), "WEZTERM_UNIX_SOCKET": str(self.socket)}
-        self.cli = WeztermCli(binaries["wezterm"], self.config, self.socket, self.env)
+        self.cli = WeztermCli(binaries["dot-term"], self.config, self.socket, self.env)
         self.start()
 
     def start(self):
         self.process = spawn_logged(
-            [self.binaries["wezterm-mux-server"], "--config-file", self.config],
+            [self.binaries["dot-term-mux-server"], "--config-file", self.config],
             self.root / "mux.log",
             env=self.env,
         )

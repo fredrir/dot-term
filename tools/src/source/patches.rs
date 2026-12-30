@@ -13,15 +13,17 @@ use super::{git, resolve_commit, verify_worktree};
 use crate::process::CommandSpec;
 use crate::state::{self, Context};
 
-const PREPARATION_VERSION: u32 = 3;
+const PREPARATION_VERSION: u32 = 4;
 const PATCHES: &str = "wezterm/patches";
 const OVERLAY: &str = "wezterm/overlay";
 /// Upstream paths the tool rewrites; patches and the overlay never contain them.
 const TOOL_MANAGED: &[&str] = &[
     "Cargo.toml",
     "Cargo.lock",
+    "wezterm/Cargo.toml",
     "wezterm-gui/Cargo.toml",
     "wezterm-gui/src/dot_term",
+    "wezterm-mux-server/Cargo.toml",
 ];
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -269,11 +271,55 @@ fn stage_adapter(root: &Path, worktree: &Path) -> Result<()> {
         }
         dependencies.insert(name, dependency);
     }
+    set_binary_name(&mut document, "dot-term-gui");
     let updated = document.to_string();
     if updated != original {
         fs::write(&manifest, updated)?;
     }
+    configure_binary(&worktree.join("wezterm/Cargo.toml"), "dot-term")?;
+    configure_binary(
+        &worktree.join("wezterm-mux-server/Cargo.toml"),
+        "dot-term-mux-server",
+    )?;
     configure_dev_profile(worktree)?;
+    Ok(())
+}
+
+fn set_binary_name(document: &mut toml_edit::DocumentMut, name: &str) {
+    let matches = document
+        .get("bin")
+        .and_then(toml_edit::Item::as_array_of_tables)
+        .is_some_and(|bins| {
+            bins.len() == 1
+                && bins.iter().all(|bin| {
+                    bin.get("name").and_then(toml_edit::Item::as_str) == Some(name)
+                        && bin.get("path").and_then(toml_edit::Item::as_str) == Some("src/main.rs")
+                })
+        });
+    if matches {
+        return;
+    }
+    let mut bin = toml_edit::Table::new();
+    bin["name"] = toml_edit::value(name);
+    bin["path"] = toml_edit::value("src/main.rs");
+    let mut bins = toml_edit::ArrayOfTables::new();
+    bins.push(bin);
+    document["bin"] = toml_edit::Item::ArrayOfTables(bins);
+}
+
+fn configure_binary(manifest: &Path, name: &str) -> Result<()> {
+    if !manifest.is_file() {
+        return Ok(());
+    }
+    let original = fs::read_to_string(manifest)?;
+    let mut document = original
+        .parse::<toml_edit::DocumentMut>()
+        .with_context(|| format!("parse {}", manifest.display()))?;
+    set_binary_name(&mut document, name);
+    let updated = document.to_string();
+    if updated != original {
+        fs::write(manifest, updated)?;
+    }
     Ok(())
 }
 

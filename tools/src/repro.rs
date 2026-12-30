@@ -80,7 +80,7 @@ pub fn reproduce(ctx: &Context, path: &Path, execute: bool, explicit_root: bool)
         args.push(arg.clone());
     }
     let parsed = <Cli as clap::Parser>::try_parse_from(
-        std::iter::once("dot-term".to_owned()).chain(args.clone()),
+        std::iter::once("dot-term-cli".to_owned()).chain(args.clone()),
     )?;
     if execute {
         ensure!(
@@ -192,7 +192,7 @@ pub fn reproduce(ctx: &Context, path: &Path, execute: bool, explicit_root: bool)
                 .context("reproduction build missing")?;
             let binaries = built
                 .artifacts
-                .get("wezterm-gui")
+                .get("dot-term-gui")
                 .and_then(|path| path.parent())
                 .context("reproduction GUI artifact missing")?;
             let mut remapped = Vec::new();

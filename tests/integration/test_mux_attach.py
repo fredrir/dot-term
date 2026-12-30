@@ -34,7 +34,7 @@ def attach_root():
 
 @pytest.fixture
 def tls_server(attach_root, wezterm_binaries):
-    server = LocalTlsMux(attach_root / "remote", wezterm_binaries["wezterm-mux-server"])
+    server = LocalTlsMux(attach_root / "remote", wezterm_binaries["dot-term-mux-server"])
     try:
         server.start()
         yield server
@@ -45,7 +45,7 @@ def tls_server(attach_root, wezterm_binaries):
 @pytest.fixture
 def mux_pair(attach_root, tls_server, wezterm_binaries, isolated_env):
     remote = WeztermCli(
-        wezterm_binaries["wezterm"], tls_server.config, tls_server.root / "mux.sock", isolated_env
+        wezterm_binaries["dot-term"], tls_server.config, tls_server.root / "mux.sock", isolated_env
     )
     clients = [
         {**json.loads(tls_server.domain.read_text()), "name": name, "local_pane_layout": layout}

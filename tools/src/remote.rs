@@ -17,7 +17,7 @@ use crate::{container, deploy};
 const PATH: &str =
     r#"export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH""#;
 const INCOMING: &str = ".cache/dot-term/incoming/bundle";
-const INSTALLED_TOOL: &str = r#""$HOME/.local/bin/dot-term""#;
+const INSTALLED_TOOL: &str = r#""$HOME/.local/bin/dot-term-cli""#;
 const MISSING: &str = "this machine is not in targets.toml; name it with --to";
 
 #[derive(Debug)]
@@ -302,7 +302,7 @@ fn ensure_sdk(ctx: &Context, host: &Host) -> Result<()> {
 
 /// `deploy --prebuilt` with the prebuilt's own tool, on the terminal so codesign can prompt.
 fn install_prebuilt(ctx: &Context, request: &Request, prebuilt: &Path) -> Result<i32> {
-    let tool = prebuilt.join("bin/dot-term");
+    let tool = prebuilt.join("bin/dot-term-cli");
     let arguments = request.arguments(false, ["deploy", "--offline", "--prebuilt"]);
     eprintln!(
         "+ {} {} {}",
@@ -323,9 +323,9 @@ fn install_prebuilt(ctx: &Context, request: &Request, prebuilt: &Path) -> Result
 
 fn install(ctx: &Context, host: &Host, target: &Target, prebuilt: bool) -> Result<i32> {
     let (tool, source) = match (&target.platform, prebuilt) {
-        (_, true) => ("bin/dot-term", "--prebuilt"),
-        (Platform::Macos, false) => ("DotTerm.app/Contents/MacOS/dot-term", "--bundle"),
-        (Platform::Linux(_), false) => ("bin/dot-term", "--bundle"),
+        (_, true) => ("bin/dot-term-cli", "--prebuilt"),
+        (Platform::Macos, false) => ("DotTerm.app/Contents/MacOS/dot-term-cli", "--bundle"),
+        (Platform::Linux(_), false) => ("bin/dot-term-cli", "--bundle"),
     };
     // Code signing over SSH needs the login keychain unlocked in this session.
     let unlock = if target.platform == Platform::Macos {

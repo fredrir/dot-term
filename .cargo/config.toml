@@ -1,2 +1,2 @@
 [alias]
-xtask = "run --quiet --locked --profile xtask --package tools --bin dot-term --"
+xtask = "run --quiet --locked --profile xtask --package tools --bin dot-term-cli --"

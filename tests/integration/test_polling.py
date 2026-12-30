@@ -138,7 +138,7 @@ def test_probe_returns_a_matching_empty_state_even_after_gui_exit(tmp_path):
 def test_unix_probe_reports_an_exited_mux_without_waiting_for_its_socket(tmp_path, monkeypatch):
     display = SimpleNamespace(env={"DISPLAY": ":fixture"}, assert_live=lambda: None)
     probe = Probe(tmp_path / "probe", Path(sys.executable), None, "unix", display=display)
-    server = probe.gui.with_name("wezterm-mux-server")
+    server = probe.gui.with_name("dot-term-mux-server")
     server.write_text(
         f"#!{sys.executable}\nprint('invalid fixture config', flush=True)\nraise SystemExit(23)\n"
     )

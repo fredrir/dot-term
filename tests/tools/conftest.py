@@ -128,7 +128,17 @@ def tools_sandbox(tools_binary: Path, isolated_env: dict[str, str], tmp_path: Pa
 def local_upstream(tools_sandbox: ToolSandbox, tmp_path: Path) -> tuple[Path, str]:
     root = tmp_path / "upstream"
     root.mkdir()
-    write_file(root, "Cargo.toml", '[workspace]\nmembers = ["wezterm-gui"]\nresolver = "2"\n')
+    write_file(
+        root,
+        "Cargo.toml",
+        '[workspace]\nmembers = ["wezterm", "wezterm-gui", "wezterm-mux-server"]\nresolver = "2"\n',
+    )
+    write_file(
+        root,
+        "wezterm/Cargo.toml",
+        '[package]\nname = "wezterm"\nversion = "0.1.0"\n[dependencies]\n',
+    )
+    write_file(root, "wezterm/src/main.rs", "fn main() {}\n")
     write_file(
         root,
         "wezterm-gui/Cargo.toml",
@@ -176,7 +186,8 @@ def local_upstream(tools_sandbox: ToolSandbox, tmp_path: Path) -> tuple[Path, st
     write_file(
         root,
         "assets/wezterm.desktop",
-        "[Desktop Entry]\nName=WezTerm\nComment=Wez's Terminal Emulator\nType=Application\n",
+        "[Desktop Entry]\nName=WezTerm\nComment=Wez's Terminal Emulator\n"
+        "TryExec=wezterm\nExec=wezterm start --cwd .\nType=Application\n",
     )
     write_file(
         root,
@@ -242,10 +253,15 @@ def recording_cargo(tools_sandbox: ToolSandbox, tmp_path: Path) -> Path:
         "'manifest_path': str(manifest), 'dependencies': dependencies})\n"
         "    print(json.dumps({'packages': packages}))\n"
         "elif arguments[0] == 'build':\n"
+        "    import tomllib\n"
         "    for index, argument in enumerate(arguments[:-1]):\n"
         "        if argument != '-p': continue\n"
         "        package = arguments[index + 1]\n"
-        "        name = 'dot-term-store' if package == 'dot-term-store' else package\n"
+        "        manifest = pathlib.Path.cwd() / package / 'Cargo.toml'\n"
+        "        name = package\n"
+        "        if manifest.is_file():\n"
+        "            bins = tomllib.loads(manifest.read_text()).get('bin', [])\n"
+        "            if bins: name = bins[0]['name']\n"
         f"        artifact = pathlib.Path({str(artifacts)!r}) / name\n"
         "        artifact.write_text('#!/bin/sh\\nexit 0\\n')\n"
         "        artifact.chmod(0o755)\n"
