@@ -13,6 +13,7 @@ use dot_term_core::{Intent, Model, Tab, TabId, TabPane};
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
+use std::collections::BTreeMap;
 
 const OCCLUDER_INSET: f32 = 6.0;
 
@@ -30,8 +31,13 @@ impl SidebarUi {
         let Some(tab) = model.tabs.get(&id) else {
             return;
         };
-        let initial =
-            tab_name(tab, model.home.as_deref(), model.settings.tab_title).unwrap_or_default();
+        let initial = tab_name(
+            tab,
+            model.home.as_deref(),
+            model.settings.tab_title,
+            &model.settings.directory_titles,
+        )
+        .unwrap_or_default();
         let mut editor = TextEditor::new(&initial);
         editor.select_all();
         self.sidebar.rename = Some(InlineRename {
@@ -154,26 +160,30 @@ impl Sidebar {
         let rename = self.rename.as_mut().filter(|rename| rename.id == tab.id);
         let renaming = rename.is_some();
         let glyphs = model.settings.tab_glyphs;
-        let name = display_text(&tab_name(tab, home, model.settings.tab_title).unwrap_or_default());
+        let titles = &model.settings.directory_titles;
+        let name = display_text(
+            &tab_name(tab, home, model.settings.tab_title, titles).unwrap_or_default(),
+        );
         let segmented = tab.panes.len() > 1
             && rect
                 .width
                 .saturating_sub(ICON_CELLS * u16::from(glyphs) + 2)
                 >= tab.panes.len() as u16 * MIN_SEGMENT_CELLS;
-        let machine = tab_machine(tab);
+        let machine = tab_machine(tab, theme);
         let mut rename = rename;
         let mut rename_field = |cx: &mut Canvas, layout: &RowLayout| {
             if let Some(rename) = rename.as_mut() {
                 rename_field(cx, &mut rename.editor, layout);
             }
         };
-        let mut panes =
-            |cx: &mut Canvas, layout: &RowLayout| pane_segments(cx, tab, home, glyphs, layout);
+        let mut panes = |cx: &mut Canvas, layout: &RowLayout| {
+            pane_segments(cx, tab, home, titles, glyphs, layout)
+        };
         let id = ElementId::Tab(tab.id);
         let layout = Row {
             indent: if tab.folder_id.is_some() { 2 } else { 0 },
             leading: glyphs,
-            icon_color: machine.and_then(|(remote, os)| theme.host(remote, os)),
+            icon_color: machine.and_then(|(_, color)| color),
             foreground: Some(theme.tab_text()),
             index: model.settings.show_indexes.then_some(number),
             selected: model.selected_tab == Some(tab.id) && !view.props.settings_open,
@@ -185,7 +195,7 @@ impl Sidebar {
             ..Row::new(
                 id.clone(),
                 rect,
-                machine.map_or("", |(remote, os)| icons::host(remote, os)),
+                machine.map_or("", |(icon, _)| icon),
                 if renaming {
                     Content::Custom(&mut rename_field)
                 } else if segmented {
@@ -238,11 +248,18 @@ fn split_preview(cx: &mut Canvas, layout: &RowLayout) {
     );
 }
 
-fn pane_segments(cx: &mut Canvas, tab: &Tab, home: Option<&str>, glyphs: bool, layout: &RowLayout) {
+fn pane_segments(
+    cx: &mut Canvas,
+    tab: &Tab,
+    home: Option<&str>,
+    titles: &BTreeMap<String, String>,
+    glyphs: bool,
+    layout: &RowLayout,
+) {
     let theme = cx.theme;
     let pointer = cx.pointer;
     let area = layout.content;
-    let mixed = glyphs && spans_machines(tab);
+    let mixed = glyphs && spans_machines(tab, theme);
     let slots = pane_slots(&tab.panes, area.width, area.height >= 2);
     let mut stacked: Vec<(u16, u16)> = Vec::new();
     for slot in slots.iter().filter(|slot| !slot.tall) {
@@ -284,12 +301,14 @@ fn pane_segments(cx: &mut Canvas, tab: &Tab, home: Option<&str>, glyphs: bool, l
             layout.style.fg(theme.muted)
         };
         let pad = u16::from(slot.x > 0);
-        let label = display_text(&pane.label(home));
+        let label = display_text(&pane.label_with_titles(home, &tab.domain, titles));
         cx.write(
             Rect::new(rect.x + pad, rect.y, rect.width.saturating_sub(pad + 1), 1),
             if mixed {
-                let glyph = icons::host(pane.remote, &pane.os);
-                let glyph = match theme.host(pane.remote, &pane.os) {
+                let (glyph, color) =
+                    theme.machine_glyph(pane.remote, &pane.os, &pane.host, &tab.domain);
+                let glyph = glyph.to_owned();
+                let glyph = match color {
                     Some(color) if !ghost => Span::styled(glyph, Style::new().fg(color)),
                     _ => Span::raw(glyph),
                 };

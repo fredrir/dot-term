@@ -9,6 +9,7 @@ use crate::overlays::{Menu, MenuItem, Overlay, next_enabled};
 use crate::views::{tab_machine, tab_name};
 use crate::{SidebarUi, icons};
 use dot_term_core::{Intent, Model, Tab, TabId, TabTitle};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LauncherKind {
@@ -73,6 +74,7 @@ pub struct AdoptablePane {
     pub title: String,
     pub place: String,
     pub os: String,
+    pub host: String,
 }
 
 impl AdoptablePane {
@@ -81,15 +83,18 @@ impl AdoptablePane {
         pane: u64,
         tab: &Tab,
         home: Option<&str>,
+        directory_titles: &BTreeMap<String, String>,
         place: impl Into<String>,
     ) -> Self {
         Self {
             domain: domain.into(),
             pane,
-            label: tab_name(tab, home, TabTitle::Directory).unwrap_or_else(|| tab.title.clone()),
+            label: tab_name(tab, home, TabTitle::Directory, directory_titles)
+                .unwrap_or_else(|| tab.title.clone()),
             title: tab.title.clone(),
             place: place.into(),
             os: tab.os.clone(),
+            host: tab.host.clone(),
         }
     }
 }
@@ -103,18 +108,29 @@ pub struct ForeignTab {
     pub place: String,
     pub remote: bool,
     pub os: String,
+    pub host: String,
+    pub domain: String,
 }
 
 impl ForeignTab {
-    pub fn new(window: u64, tab: &Tab, home: Option<&str>, place: impl Into<String>) -> Self {
+    pub fn new(
+        window: u64,
+        tab: &Tab,
+        home: Option<&str>,
+        directory_titles: &BTreeMap<String, String>,
+        place: impl Into<String>,
+    ) -> Self {
         Self {
             window,
             id: tab.id,
-            label: tab_name(tab, home, TabTitle::Directory).unwrap_or_else(|| tab.title.clone()),
+            label: tab_name(tab, home, TabTitle::Directory, directory_titles)
+                .unwrap_or_else(|| tab.title.clone()),
             title: tab.title.clone(),
             place: place.into(),
             remote: tab.remote,
             os: tab.os.clone(),
+            host: tab.host.clone(),
+            domain: tab.domain.clone(),
         }
     }
 }
@@ -341,16 +357,17 @@ impl SidebarUi {
 
     pub fn open_tab_navigator(&mut self, model: &Model) {
         let home = model.home.as_deref();
+        let titles = &model.settings.directory_titles;
         let row = |tab: &Tab| {
-            let name = tab_name(tab, home, model.settings.tab_title);
+            let name = tab_name(tab, home, model.settings.tab_title, titles);
             let mut item = MenuItem::new(
                 format!("tab/{}", tab.id),
                 name.as_deref().unwrap_or(&tab.title),
                 Action::Domain(Intent::ActivateTab(tab.id)),
             );
-            if let Some((remote, os)) = tab_machine(tab) {
-                item.icon = icons::host(remote, os);
-                item.icon_color = self.theme.host(remote, os);
+            if let Some((icon, color)) = tab_machine(tab, &self.theme) {
+                item.icon = icon.to_owned().into();
+                item.icon_color = color;
             }
             if name.is_some_and(|name| name != tab.title) {
                 item.keywords = tab.title.clone();
@@ -394,8 +411,11 @@ impl SidebarUi {
                     tab: tab.id,
                 }),
             );
-            item.icon = icons::host(tab.remote, &tab.os);
-            item.icon_color = self.theme.host(tab.remote, &tab.os);
+            let (icon, color) =
+                self.theme
+                    .machine_glyph(tab.remote, &tab.os, &tab.host, &tab.domain);
+            item.icon = icon.to_owned().into();
+            item.icon_color = color;
             item.hint = tab.place.clone();
             if tab.label != tab.title {
                 item.keywords = tab.title.clone();
@@ -414,7 +434,7 @@ impl SidebarUi {
                 "Show sidebar",
                 Action::Domain(Intent::SetRail(dot_term_core::RailMode::Expanded)),
             );
-            item.icon = icons::SIDEBAR;
+            item.icon = icons::SIDEBAR.into();
             items.push(item);
         }
         let selected = model
@@ -494,8 +514,11 @@ impl SidebarUi {
                 pane: pane.pane,
             }),
         );
-        item.icon = icons::host(true, &pane.os);
-        item.icon_color = self.theme.host(true, &pane.os);
+        let (icon, color) = self
+            .theme
+            .machine_glyph(true, &pane.os, &pane.host, &pane.domain);
+        item.icon = icon.to_owned().into();
+        item.icon_color = color;
         item.hint = pane.place.clone();
         if pane.label != pane.title {
             item.keywords = pane.title.clone();

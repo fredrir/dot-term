@@ -8,6 +8,7 @@ use wezterm_client::pane::ClientPane;
 pub struct Location {
     pub remote: bool,
     pub os: String,
+    pub host: String,
     /// `None` labels against this host's home.
     pub home: Option<String>,
     pub repo_root: Option<String>,
@@ -17,32 +18,40 @@ impl Location {
     /// Each pane's owning mux answers, relayed hop by hop like its directory.
     pub fn of(pane: &Arc<dyn Pane>, cwd: &str, local_host: &str, repos: &mut Repos) -> Self {
         let Some(client) = pane.downcast_ref::<ClientPane>() else {
-            return Self::unanswered(false, String::new(), cwd, repos);
+            return Self::unanswered(false, String::new(), local_host.to_owned(), cwd, repos);
         };
         let Some(owner) = client.location() else {
-            return Self::unanswered(true, String::new(), cwd, repos);
+            return Self::unanswered(true, String::new(), String::new(), cwd, repos);
         };
         let remote = !owner.hostname.eq_ignore_ascii_case(local_host);
         // The host outlives a directory change; home and repository wait for the next answer.
         if owner.cwd != cwd {
-            return Self::unanswered(remote, owner.os, cwd, repos);
+            return Self::unanswered(remote, owner.os, owner.hostname, cwd, repos);
         }
         Self {
             remote,
             os: owner.os,
+            host: owner.hostname,
             home: Some(owner.home),
             repo_root: owner.repo_root,
         }
     }
 
     /// Without the owner's answer only a directory on this host can be inspected.
-    pub fn unanswered(remote: bool, os: String, cwd: &str, repos: &mut Repos) -> Self {
+    pub fn unanswered(
+        remote: bool,
+        os: String,
+        host: String,
+        cwd: &str,
+        repos: &mut Repos,
+    ) -> Self {
         Self {
             repo_root: (!remote)
                 .then(|| repos.root(cwd).map(str::to_owned))
                 .flatten(),
             remote,
             os,
+            host,
             home: None,
         }
     }

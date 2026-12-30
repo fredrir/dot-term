@@ -79,6 +79,17 @@ pub enum Intent {
         key: String,
         value: Value,
     },
+    SetHostGlyph {
+        host: String,
+        #[serde(default)]
+        icon: Option<String>,
+        #[serde(default)]
+        color: Option<String>,
+    },
+    SetDirectoryTitle {
+        path: String,
+        title: String,
+    },
     ResetSetting(#[cfg_attr(feature = "schema", schemars(with = "crate::settings::Key"))] String),
     ResetSettings,
     SetRail(RailMode),

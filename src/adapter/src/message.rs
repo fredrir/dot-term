@@ -136,10 +136,13 @@ impl Adapter {
             }
             Message::Adoptable { search, panes } => {
                 if search == self.adoptable_search {
-                    self.app.set_adoptable_panes(adoption::entries(
+                    let model = self.app.model();
+                    let entries = adoption::entries(
                         panes,
-                        self.app.model().home.as_deref(),
-                    ));
+                        model.home.as_deref(),
+                        &model.settings.directory_titles,
+                    );
+                    self.app.set_adoptable_panes(entries);
                 }
             }
             Message::Hooks(results) => {

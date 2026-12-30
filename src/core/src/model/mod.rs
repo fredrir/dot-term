@@ -120,6 +120,18 @@ impl Model {
     pub fn configured_settings(&self) -> &BTreeMap<String, Value> {
         &self.lua_settings
     }
+    pub fn is_host_glyph_owned(&self, host: &str) -> bool {
+        self.lua_settings
+            .get("host_glyphs")
+            .and_then(Value::as_object)
+            .is_some_and(|entries| crate::hosts::find_key_ci(entries, host).is_some())
+    }
+    pub fn is_directory_title_owned(&self, path: &str) -> bool {
+        self.lua_settings
+            .get("directory_titles")
+            .and_then(Value::as_object)
+            .is_some_and(|entries| crate::directories::find_key_canonical(entries, path).is_some())
+    }
     pub fn space_activity(&self, id: &str) -> (usize, bool, bool) {
         self.tabs
             .values()

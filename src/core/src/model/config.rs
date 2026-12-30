@@ -90,7 +90,65 @@ impl Model {
     }
     pub(super) fn rebuild_settings(&mut self) -> Result<(), Error> {
         let mut settings = Settings::default();
-        settings.merge(self.managed_settings.iter().chain(&self.lua_settings))?;
+        settings.merge(self.managed_settings.iter())?;
+        let mut overlay = Vec::with_capacity(self.lua_settings.len());
+        let mut merged_hosts = None;
+        let mut merged_dirs = None;
+        for (key, value) in &self.lua_settings {
+            match key.as_str() {
+                "host_glyphs" => {
+                    let mut combined = serde_json::Map::new();
+                    if let Some(managed) = self
+                        .managed_settings
+                        .get("host_glyphs")
+                        .and_then(Value::as_object)
+                    {
+                        combined.extend(managed.clone());
+                    }
+                    if let Some(configured) = value.as_object() {
+                        for (host, glyph) in configured {
+                            if let Some(existing) =
+                                crate::hosts::find_key_ci(&combined, host).map(str::to_owned)
+                            {
+                                combined.remove(&existing);
+                            }
+                            combined.insert(host.clone(), glyph.clone());
+                        }
+                    }
+                    merged_hosts = Some(Value::Object(combined));
+                }
+                "directory_titles" => {
+                    let mut combined = serde_json::Map::new();
+                    if let Some(managed) = self
+                        .managed_settings
+                        .get("directory_titles")
+                        .and_then(Value::as_object)
+                    {
+                        combined.extend(managed.clone());
+                    }
+                    if let Some(configured) = value.as_object() {
+                        for (path, title) in configured {
+                            if let Some(existing) =
+                                crate::directories::find_key_canonical(&combined, path)
+                                    .map(str::to_owned)
+                            {
+                                combined.remove(&existing);
+                            }
+                            combined.insert(path.clone(), title.clone());
+                        }
+                    }
+                    merged_dirs = Some(Value::Object(combined));
+                }
+                _ => overlay.push((key.as_str(), value)),
+            }
+        }
+        if let Some(hosts) = &merged_hosts {
+            overlay.push(("host_glyphs", hosts));
+        }
+        if let Some(dirs) = &merged_dirs {
+            overlay.push(("directory_titles", dirs));
+        }
+        settings.merge(overlay)?;
         if let Some(rail) = self.rail_override {
             settings.rail = rail;
         }

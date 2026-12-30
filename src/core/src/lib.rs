@@ -1,6 +1,8 @@
 //! Deterministic vertical-tab policies. No host, rendering, storage, or I/O dependencies.
 mod contract;
+pub mod directories;
 pub mod distros;
+pub mod hosts;
 mod intent;
 pub mod keybinds;
 mod limits;
@@ -15,6 +17,7 @@ mod space;
 mod tab;
 
 pub use contract::{Action, QuickProgram, SpawnDomain, UiAction, WindowContext};
+pub use hosts::HostGlyph;
 pub use intent::{Error, HostCommand, Intent, Transition};
 pub use limits::{MAX_FOLDERS, MAX_ID_BYTES, MAX_NAME_CHARS, MAX_SPACES, valid_id};
 pub use managed::Managed;
@@ -28,8 +31,16 @@ pub use space::{DEFAULT_SPACE, Folder, Space, SpaceId};
 pub use tab::{HostTab, LaunchSpec, PaneId, Tab, TabId, TabIdentity, TabPane};
 
 #[cfg(test)]
+#[path = "../tests/directories.rs"]
+mod directories_tests;
+
+#[cfg(test)]
 #[path = "../tests/folders.rs"]
 mod folders_tests;
+
+#[cfg(test)]
+#[path = "../tests/hosts.rs"]
+mod hosts_tests;
 
 #[cfg(test)]
 #[path = "../tests/invariants.rs"]

@@ -26,12 +26,43 @@ impl SidebarUi {
         let Some(Overlay::Form(form)) = self.overlays.current_mut() else {
             return;
         };
-        match form_value(form).and_then(|value| form_intent(model, &form.kind, value)) {
-            Ok(intent) => {
-                intents.push(UiIntent::Domain(intent));
-                self.overlays.submitted(model.revision);
+        let value = match form_value(form) {
+            Ok(value) => value,
+            Err(error) => {
+                form.error = Some(error);
+                self.frame.dirty = true;
+                return;
             }
-            Err(error) => form.error = Some(error),
+        };
+        match form.kind.clone() {
+            FormKind::AddDirectoryPath => match dot_term_core::directories::valid_key(&value) {
+                Ok(path) if model.is_directory_title_owned(&path) => {
+                    form.error = Some(format!("{path} is configured in Lua"));
+                }
+                Ok(path) => self.open_directory_title_form(model, path),
+                Err(error) => form.error = Some(error),
+            },
+            FormKind::AddHostGlyph => {
+                let host = value.trim().to_owned();
+                if !dot_term_core::hosts::valid_host(&host) {
+                    form.error = Some(format!("Invalid host name: {host}"));
+                } else if model.is_host_glyph_owned(&host) {
+                    form.error = Some(format!("{host} is configured in Lua"));
+                } else {
+                    self.open_host_glyph_menu(model, host);
+                }
+            }
+            kind => match form_intent(model, &kind, value) {
+                Ok(intent) => {
+                    intents.push(UiIntent::Domain(intent));
+                    self.overlays.submitted(model.revision);
+                }
+                Err(error) => {
+                    if let Some(Overlay::Form(form)) = self.overlays.current_mut() {
+                        form.error = Some(error);
+                    }
+                }
+            },
         }
         self.frame.dirty = true;
     }
@@ -66,6 +97,31 @@ fn form_intent(model: &Model, kind: &FormKind, value: String) -> Result<Intent, 
             id: *id,
             title: value,
         },
+        FormKind::DirectoryTitle(path) => Intent::SetDirectoryTitle {
+            path: path.clone(),
+            title: value,
+        },
+        FormKind::HostGlyphIcon(host) => {
+            let color = dot_term_core::hosts::lookup(&model.settings.host_glyphs, host, "")
+                .and_then(|glyph| glyph.color.clone());
+            let icon = (!value.is_empty()).then_some(value);
+            Intent::SetHostGlyph {
+                host: host.clone(),
+                icon,
+                color,
+            }
+        }
+        FormKind::HostGlyphColor(host) => {
+            let icon = dot_term_core::hosts::lookup(&model.settings.host_glyphs, host, "")
+                .and_then(|glyph| glyph.icon.clone());
+            let color = (!value.is_empty()).then_some(value);
+            Intent::SetHostGlyph {
+                host: host.clone(),
+                icon,
+                color,
+            }
+        }
+        FormKind::AddDirectoryPath | FormKind::AddHostGlyph => unreachable!(),
         FormKind::SpaceIcon(id) | FormKind::SpaceAccent(id) | FormKind::SpaceRules(id) => {
             let space = model
                 .spaces

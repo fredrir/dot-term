@@ -1091,3 +1091,210 @@ fn editing_a_shortcut_in_tabs_updates_keybinds_and_all() {
         assert!(row.tooltip.contains("F12"));
     }
 }
+
+#[test]
+fn custom_host_glyphs_and_directory_titles_render_in_sidebar_and_splits() {
+    let mut model = Model::default();
+    model.settings.animations = false;
+    model.home = Some("/Users/me".into());
+    model
+        .dispatch(Intent::SetHostGlyph {
+            host: "darkie".into(),
+            icon: Some("★".into()),
+            color: Some("#89b4fa".into()),
+        })
+        .unwrap();
+    model
+        .dispatch(Intent::SetDirectoryTitle {
+            path: "~/hello".into(),
+            title: "Wassup".into(),
+        })
+        .unwrap();
+    model
+        .reconcile(
+            vec![
+                HostTab {
+                    id: 1,
+                    title: "zsh".into(),
+                    cwd: "/home/me/hello".into(),
+                    home: Some("/home/me".into()),
+                    host: "archie".into(),
+                    os: "arch".into(),
+                    remote: true,
+                    ..HostTab::default()
+                },
+                HostTab {
+                    id: 2,
+                    title: "zsh".into(),
+                    cwd: "/home/me/hello/sub".into(),
+                    home: Some("/home/me".into()),
+                    host: "darkie".into(),
+                    os: "arch".into(),
+                    remote: true,
+                    ..HostTab::default()
+                },
+                HostTab {
+                    id: 3,
+                    title: "zsh".into(),
+                    cwd: "/home/me/hello".into(),
+                    home: Some("/home/me".into()),
+                    host: "archie".into(),
+                    os: "arch".into(),
+                    remote: true,
+                    panes: vec![
+                        dot_term_core::TabPane {
+                            id: 10,
+                            cwd: "/home/me/hello".into(),
+                            home: Some("/home/me".into()),
+                            host: "archie".into(),
+                            os: "arch".into(),
+                            remote: true,
+                            active: true,
+                            left: 0,
+                            top: 0,
+                            width: 40,
+                            height: 24,
+                            ..Default::default()
+                        },
+                        dot_term_core::TabPane {
+                            id: 11,
+                            cwd: "/home/me/work".into(),
+                            home: Some("/home/me".into()),
+                            host: "darkie".into(),
+                            os: "arch".into(),
+                            remote: true,
+                            active: false,
+                            left: 40,
+                            top: 0,
+                            width: 40,
+                            height: 24,
+                            ..Default::default()
+                        },
+                    ],
+                    ..HostTab::default()
+                },
+            ],
+            Some(1),
+            true,
+        )
+        .unwrap();
+
+    let mut ui = SidebarUi::new();
+    draw(&mut ui, &model);
+    let row_text = |ui: &SidebarUi, id: u64| {
+        let r = rect(ui, &ElementId::Tab(id));
+        (r.x..r.right())
+            .map(|x| ui.buffer()[(x, r.y)].symbol().to_owned())
+            .collect::<String>()
+    };
+    let row_glyph_color = |ui: &SidebarUi, id: u64, glyph: &str| {
+        let r = rect(ui, &ElementId::Tab(id));
+        (r.x..r.right())
+            .find(|&x| ui.buffer()[(x, r.y)].symbol() == glyph)
+            .map(|x| ui.buffer()[(x, r.y)].fg)
+    };
+
+    // archie keeps Arch glyph and gets directory title "Wassup".
+    let archie = row_text(&ui, 1);
+    assert!(archie.contains('\u{f303}'), "{archie}");
+    assert!(archie.contains("Wassup"), "{archie}");
+
+    // darkie gets custom glyph ★ in #89b4fa and subdirectory also gets "Wassup".
+    let darkie = row_text(&ui, 2);
+    assert!(darkie.contains('★'), "{darkie}");
+    assert!(darkie.contains("Wassup"), "{darkie}");
+    assert_eq!(
+        row_glyph_color(&ui, 2, "★"),
+        Some(Color::Rgb(0x89, 0xb4, 0xfa))
+    );
+
+    // Split spanning archie + darkie (both Arch, different host glyph) renders both split glyphs.
+    let split = row_text(&ui, 3);
+    assert!(split.contains("\u{f303}/Wassup"), "{split}");
+    assert!(split.contains("★/work"), "{split}");
+}
+
+#[test]
+fn settings_page_manages_host_glyphs_and_directory_titles_with_per_entry_lua_locks() {
+    let mut model = Model::default();
+    model.settings.animations = false;
+    model.home = Some("/Users/me".into());
+    model
+        .apply_config(std::collections::BTreeMap::from([
+            (
+                "host_glyphs".into(),
+                json!({"darkie": {"icon": "★", "color": "#89b4fa"}}),
+            ),
+            ("directory_titles".into(), json!({"~/hello": "Wassup"})),
+        ]))
+        .unwrap();
+    model
+        .reconcile(
+            vec![HostTab {
+                id: 1,
+                cwd: "/home/me/work".into(),
+                home: Some("/home/me".into()),
+                host: "archie".into(),
+                os: "arch".into(),
+                remote: true,
+                ..HostTab::default()
+            }],
+            Some(1),
+            true,
+        )
+        .unwrap();
+
+    // Colors tab lists darkie (configured) and archie (live) + host_add.
+    let mut ui = SidebarUi::new();
+    ui.open_settings();
+    click(&mut ui, &model, ElementId::SettingsCategory("theme".into()));
+    ui.render(&model, Rect::new(0, 0, 110, 140), Duration::ZERO);
+    let rows = selected_rows(&ui);
+    assert!(rows.contains(&"host.darkie".to_owned()));
+    assert!(rows.contains(&"host.archie".to_owned()));
+    assert!(rows.contains(&"host_add".to_owned()));
+
+    // Lua-owned darkie is read-only; live archie can be edited and reset.
+    click(&mut ui, &model, ElementId::Setting("host.darkie".into()));
+    assert!(!ui.has_overlay());
+    click(&mut ui, &model, ElementId::Setting("host.archie".into()));
+    assert!(ui.has_overlay());
+    click(&mut ui, &model, ElementId::Menu("icon".into()));
+    ui.event(&model, UiInput::Text("A".into()));
+    let intents = ui.event(&model, UiInput::key(Key::Enter));
+    assert!(matches!(
+        intents.as_slice(),
+        [UiIntent::Domain(Intent::SetHostGlyph { host, icon, color })]
+            if host == "archie" && icon.as_deref() == Some("A") && color.is_none()
+    ));
+
+    // Tabs category lists ~/hello (locked) + directory_add (2-step form).
+    ui.dismiss();
+    click(
+        &mut ui,
+        &model,
+        ElementId::SettingsCategory("appearance".into()),
+    );
+    ui.render(&model, Rect::new(0, 0, 110, 140), Duration::ZERO);
+    let rows = selected_rows(&ui);
+    assert!(rows.contains(&"directory.~/hello".to_owned()));
+    assert!(rows.contains(&"directory_add".to_owned()));
+    click(
+        &mut ui,
+        &model,
+        ElementId::Setting("directory.~/hello".into()),
+    );
+    assert!(!ui.has_overlay());
+
+    // Add directory title via 2-step form (defaults to active tab's ~/work).
+    click(&mut ui, &model, ElementId::Setting("directory_add".into()));
+    assert!(ui.has_overlay());
+    ui.event(&model, UiInput::key(Key::Enter));
+    ui.event(&model, UiInput::Text("Workdir".into()));
+    let intents = ui.event(&model, UiInput::key(Key::Enter));
+    assert!(matches!(
+        intents.as_slice(),
+        [UiIntent::Domain(Intent::SetDirectoryTitle { path, title })]
+            if path == "~/work" && title == "Workdir"
+    ));
+}

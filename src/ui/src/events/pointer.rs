@@ -99,15 +99,17 @@ impl SidebarUi {
         {
             self.pointer.dragging = true;
             let home = model.home.as_deref();
+            let titles = &model.settings.directory_titles;
             self.pointer.drag_label = match &self.pointer.drag {
-                Some(ElementId::Pane(tab, pane)) => model
-                    .tabs
-                    .get(tab)
-                    .and_then(|tab| tab.panes.iter().find(|entry| entry.id == *pane))
-                    .map(|pane| pane.label(home)),
+                Some(ElementId::Pane(tab, pane)) => model.tabs.get(tab).and_then(|tab| {
+                    tab.panes
+                        .iter()
+                        .find(|entry| entry.id == *pane)
+                        .map(|pane| pane.label_with_titles(home, &tab.domain, titles))
+                }),
                 Some(other) => match other.row() {
                     ElementId::Tab(id) => model.tabs.get(&id).map(|tab| {
-                        tab_name(tab, home, model.settings.tab_title)
+                        tab_name(tab, home, model.settings.tab_title, titles)
                             .unwrap_or_else(|| tab.title.clone())
                     }),
                     _ => None,

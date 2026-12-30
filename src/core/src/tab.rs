@@ -1,4 +1,4 @@
-use crate::{SpaceId, location};
+use crate::{SpaceId, directories, location};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -43,6 +43,8 @@ pub struct TabPane {
     pub remote: bool,
     #[serde(default)]
     pub os: String,
+    #[serde(default)]
+    pub host: String,
     /// Cell extent inside the tab, so the sidebar can mirror the split layout.
     #[serde(default)]
     pub left: u16,
@@ -62,6 +64,18 @@ impl TabPane {
             self.home.as_deref().or(home),
         )
         .unwrap_or_else(|| self.title.clone())
+    }
+
+    pub fn label_with_titles(
+        &self,
+        home: Option<&str>,
+        domain: &str,
+        titles: &BTreeMap<String, String>,
+    ) -> String {
+        let owning_home = self.home.as_deref().or(home);
+        directories::lookup(titles, &self.cwd, owning_home, &self.host, domain)
+            .map(str::to_owned)
+            .unwrap_or_else(|| self.label(home))
     }
 }
 
@@ -159,6 +173,17 @@ impl Tab {
             self.repo_root.as_deref(),
             self.home.as_deref().or(home),
         )
+    }
+
+    pub fn location_with_titles(
+        &self,
+        home: Option<&str>,
+        titles: &BTreeMap<String, String>,
+    ) -> Option<String> {
+        let owning_home = self.home.as_deref().or(home);
+        directories::lookup(titles, &self.cwd, owning_home, &self.host, &self.domain)
+            .map(str::to_owned)
+            .or_else(|| self.location(home))
     }
 
     pub(crate) fn reconcile_host_metadata(&mut self, incoming: HostTab) -> bool {

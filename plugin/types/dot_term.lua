@@ -1,7 +1,7 @@
 -- Generated from dot-term-core; edit the Rust types.
 ---@meta
 
----@alias TabsShortcut 'settings'|'tabs'|'commands'|'tab_actions'|'space_actions'|'quick_terminal'|'rail'|'new_tab'|'close'|'refresh'|'tab_1'|'tab_2'|'tab_3'|'tab_4'|'tab_5'|'tab_6'|'tab_7'|'tab_8'|'tab_9'|'next_tab'|'previous_tab'|'rename_tab'|'pin_tab'|'move_tab_top'|'move_tab_bottom'|'move_tab_space'|'move_tab_folder'|'move_tab_window'|'close_tabs_below'|'close_other_tabs'|'return_tab_auto'|'create_space'|'rename_space'|'edit_space_icon'|'edit_space_accent'|'edit_space_rules'|'move_space_up'|'move_space_down'|'delete_space'|'toggle_space'|'space_1'|'space_2'|'space_3'|'space_4'|'space_5'|'space_6'|'space_7'|'space_8'|'space_9'|'new_folder'|'new_tab_in_folder'|'toggle_folder'|'rename_folder'|'move_folder_up'|'move_folder_down'|'delete_folder'|'reset_settings'|'previous_space'|'next_space'
+---@alias TabsShortcut 'settings'|'tabs'|'commands'|'tab_actions'|'space_actions'|'quick_terminal'|'rail'|'new_tab'|'close'|'refresh'|'tab_1'|'tab_2'|'tab_3'|'tab_4'|'tab_5'|'tab_6'|'tab_7'|'tab_8'|'tab_9'|'next_tab'|'previous_tab'|'rename_tab'|'set_directory_title'|'edit_host_glyph'|'pin_tab'|'move_tab_top'|'move_tab_bottom'|'move_tab_space'|'move_tab_folder'|'move_tab_window'|'close_tabs_below'|'close_other_tabs'|'return_tab_auto'|'create_space'|'rename_space'|'edit_space_icon'|'edit_space_accent'|'edit_space_rules'|'move_space_up'|'move_space_down'|'delete_space'|'toggle_space'|'space_1'|'space_2'|'space_3'|'space_4'|'space_5'|'space_6'|'space_7'|'space_8'|'space_9'|'new_folder'|'new_tab_in_folder'|'toggle_folder'|'rename_folder'|'move_folder_up'|'move_folder_down'|'delete_folder'|'reset_settings'|'previous_space'|'next_space'
 
 ---@class TabsSettings
 ---@field keybinds? table<TabsShortcut, string[]> Shortcuts supplied by this plugin
@@ -35,6 +35,7 @@
 ---@field tab_glyphs? boolean Show machine glyphs on tabs
 ---@field glyph_size? number Sidebar glyph size relative to the text
 ---@field tab_title? 'directory'|'process'|'pane_title'|'process_and_directory' Title source; renaming a tab overrides it
+---@field directory_titles? table<string, string> Persisted tab titles by directory path (`~/...` or `host:~/...`)
 ---@field confirm_close? boolean Confirm closing a tab with a running process
 ---@field accent? string Default accent color
 ---@field background? string Surface background
@@ -46,6 +47,7 @@
 ---@field selected_foreground? string Selected and hovered card text; null follows Accent
 ---@field local_glyph_color? string Local machine glyph; null follows the tab text
 ---@field distro_colors? table<'arch'|'ubuntu'|'debian'|'fedora'|'nixos'|'alpine'|'centos'|'rhel'|'opensuse'|'manjaro'|'raspbian'|'gentoo'|'freebsd'|'linux'|'macos'|'windows'|'remote', string> Remote glyph colors by os-release ID, `remote` when unknown
+---@field host_glyphs? table<string, TabsHostGlyph> Custom icon and color by hostname, overriding the OS glyph
 ---@field keyboard_shortcuts? boolean Enable tab, search, settings and sidebar shortcuts
 ---@field default_domain? string Spawn domain used in an empty space; null retains the host default
 ---@field menus? TabsMenuEntry[] Nested semantic action menus
@@ -61,6 +63,7 @@
 ---@field selected_foreground? string Selected and hovered card text; null follows Accent
 ---@field local_glyph_color? string Local machine glyph; null follows the tab text
 ---@field distro_colors? table<'arch'|'ubuntu'|'debian'|'fedora'|'nixos'|'alpine'|'centos'|'rhel'|'opensuse'|'manjaro'|'raspbian'|'gentoo'|'freebsd'|'linux'|'macos'|'windows'|'remote', string> Remote glyph colors by os-release ID, `remote` when unknown
+---@field host_glyphs? table<string, TabsHostGlyph> Custom icon and color by hostname, overriding the OS glyph
 
 --- Argument to `dot_term.action` and `wezterm.dot_term.dispatch`.
 ---@alias TabsAction TabsUiAction|TabsIntent
@@ -70,7 +73,12 @@
 
 ---@alias TabsHideOnEscape 'never'|'always'|'auto'
 
----@alias TabsIntent 'ActivateLast'|'NewTab'|'ResetSettings'|{ SelectSpace: string }|{ CreateSpace: { name: string } }|{ RenameSpace: { id: string, name: string } }|{ EditSpace: { accent?: string, icon: string, id: string, rules: TabsRoutingRule[] } }|{ DeleteSpace: { destination?: string, id: string } }|{ MoveSpace: { id: string, index: integer } }|{ ToggleSpace: string }|{ CreateFolder: { name: string } }|{ RenameFolder: { id: string, name: string } }|{ ToggleFolder: string }|{ DeleteFolder: string }|{ AssignFolder: { folder_id?: string, tab_id: integer } }|{ MoveFolder: { id: string, index: integer } }|{ ActivateTab: integer }|{ ActivateIndex: integer }|{ ActivateRelative: { delta: integer, wrap: boolean } }|{ NewTabInFolder: string }|{ CloseTab: integer }|{ CloseOthers: integer }|{ CloseBelow: integer }|{ RenameTab: { id: integer, title: string } }|{ PinTab: { id: integer, pinned: boolean } }|{ MoveTab: { id: integer, index: integer } }|{ AssignTab: { id: integer, space_id: string } }|{ ReturnToAuto: integer }|{ SetSetting: { key: TabsSettingKey, value: any } }|{ ResetSetting: TabsSettingKey }|{ SetRail: TabsRailMode }|{ MoveTabToNewWindow: integer }|{ CustomAction: string }
+--- Custom glyph and/or color for a specific host, overriding the OS default.
+---@class TabsHostGlyph
+---@field color? string
+---@field icon? string
+
+---@alias TabsIntent 'ActivateLast'|'NewTab'|'ResetSettings'|{ SelectSpace: string }|{ CreateSpace: { name: string } }|{ RenameSpace: { id: string, name: string } }|{ EditSpace: { accent?: string, icon: string, id: string, rules: TabsRoutingRule[] } }|{ DeleteSpace: { destination?: string, id: string } }|{ MoveSpace: { id: string, index: integer } }|{ ToggleSpace: string }|{ CreateFolder: { name: string } }|{ RenameFolder: { id: string, name: string } }|{ ToggleFolder: string }|{ DeleteFolder: string }|{ AssignFolder: { folder_id?: string, tab_id: integer } }|{ MoveFolder: { id: string, index: integer } }|{ ActivateTab: integer }|{ ActivateIndex: integer }|{ ActivateRelative: { delta: integer, wrap: boolean } }|{ NewTabInFolder: string }|{ CloseTab: integer }|{ CloseOthers: integer }|{ CloseBelow: integer }|{ RenameTab: { id: integer, title: string } }|{ PinTab: { id: integer, pinned: boolean } }|{ MoveTab: { id: integer, index: integer } }|{ AssignTab: { id: integer, space_id: string } }|{ ReturnToAuto: integer }|{ SetSetting: { key: TabsSettingKey, value: any } }|{ SetHostGlyph: { color?: string, host: string, icon?: string } }|{ SetDirectoryTitle: { path: string, title: string } }|{ ResetSetting: TabsSettingKey }|{ SetRail: TabsRailMode }|{ MoveTabToNewWindow: integer }|{ CustomAction: string }
 
 ---@class TabsLaunchSpec
 ---@field args? string[]
@@ -116,7 +124,7 @@
 ---@field fields? { [1]: TabsMatchField, [2]: string[] }[]
 ---@field remote? boolean
 
----@alias TabsSettingKey 'keybinds'|'width'|'side'|'rail'|'quick_terminal_width'|'quick_terminal_height'|'quick_terminal_window_padding'|'quick_terminal_blur'|'quick_terminal_opacity'|'quick_terminal_border_color'|'quick_terminal_background_color'|'quick_terminal_auto_hide'|'quick_terminal_preserve_shell'|'quick_terminal_hide_on_escape'|'search_background_color'|'search_border_color'|'search_text_color'|'search_muted_color'|'search_error_color'|'search_active_match_color'|'search_match_color'|'animations'|'reduced_motion'|'animation_ms'|'cards'|'show_indexes'|'show_metadata'|'show_close'|'tab_glyphs'|'glyph_size'|'tab_title'|'confirm_close'|'accent'|'background'|'foreground'|'muted'|'selected_background'|'hover_background'|'tab_foreground'|'selected_foreground'|'local_glyph_color'|'distro_colors'|'keyboard_shortcuts'|'default_domain'|'menus'
+---@alias TabsSettingKey 'keybinds'|'width'|'side'|'rail'|'quick_terminal_width'|'quick_terminal_height'|'quick_terminal_window_padding'|'quick_terminal_blur'|'quick_terminal_opacity'|'quick_terminal_border_color'|'quick_terminal_background_color'|'quick_terminal_auto_hide'|'quick_terminal_preserve_shell'|'quick_terminal_hide_on_escape'|'search_background_color'|'search_border_color'|'search_text_color'|'search_muted_color'|'search_error_color'|'search_active_match_color'|'search_match_color'|'animations'|'reduced_motion'|'animation_ms'|'cards'|'show_indexes'|'show_metadata'|'show_close'|'tab_glyphs'|'glyph_size'|'tab_title'|'directory_titles'|'confirm_close'|'accent'|'background'|'foreground'|'muted'|'selected_background'|'hover_background'|'tab_foreground'|'selected_foreground'|'local_glyph_color'|'distro_colors'|'host_glyphs'|'keyboard_shortcuts'|'default_domain'|'menus'
 
 ---@class TabsSpace
 ---@field accent? string
@@ -167,6 +175,7 @@
 ---@field cwd? string
 ---@field height? integer
 ---@field home? string The owning machine's home; this host's when omitted.
+---@field host? string
 ---@field id integer
 ---@field left? integer Cell extent inside the tab, so the sidebar can mirror the split layout.
 ---@field os? string

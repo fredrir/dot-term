@@ -1,5 +1,5 @@
 use super::SettingsPage;
-use super::catalog::{Changed, action, choice_label, heading, sections, visible_end};
+use super::catalog::{Changed, SettingRow, action, choice_label, heading, sections, visible_end};
 use super::range::{Range, number};
 use crate::components::scrollbar::Scrollbar;
 use crate::components::text_input::TextInput;
@@ -10,7 +10,7 @@ use crate::input::display_text;
 use crate::runtime::canvas::{Canvas, RoundedSurface};
 use crate::settings::{SettingTarget, managed_in_lua};
 use crate::theme::Theme;
-use dot_term_core::{Dimension, Model, SettingDescriptor, SettingKind, distros, keybinds};
+use dot_term_core::{Dimension, Model, SettingKind, hosts, keybinds};
 use ratatui::layout::{Alignment, Rect};
 use ratatui::style::{Color, Modifier};
 use ratatui::text::{Line, Span};
@@ -85,7 +85,7 @@ impl SettingsPage {
         let changed = Changed::new(&model.settings);
         let mut y = list.y;
         for index in self.scroll..end(self.scroll) {
-            let field = fields[index];
+            let field = &fields[index];
             let above = heading(&sections, index);
             if let Some(name) = sections[index] {
                 let pad = u16::from(list.width > 1);
@@ -112,20 +112,21 @@ impl SettingsPage {
     fn setting(
         &mut self,
         model: &Model,
-        field: &SettingDescriptor,
+        field: &SettingRow,
         index: usize,
         rect: Rect,
         modified: bool,
         cx: &mut Canvas,
     ) {
         let theme = cx.theme;
-        let id = ElementId::Setting(field.key.into());
+        let id = ElementId::Setting(field.key.clone());
         let focused = index == self.selected
             && cx
                 .focused
-                .is_none_or(|focused| focused.setting() == Some(field.key));
-        let hovered = cx.pointer.hovered.as_ref().and_then(ElementId::setting) == Some(field.key);
-        let owned = managed_in_lua(model, field.key);
+                .is_none_or(|focused| focused.setting() == Some(field.key.as_str()));
+        let hovered =
+            cx.pointer.hovered.as_ref().and_then(ElementId::setting) == Some(field.key.as_str());
+        let owned = managed_in_lua(model, &field.key);
         // Idle rows sit on the page like launcher results; the clear surface centers their text.
         let (fill, base) = if focused {
             (theme.selected, theme.selected)
@@ -145,7 +146,7 @@ impl SettingsPage {
         cx.hit(id, rect, tooltip);
         let row = RowCtx {
             base,
-            muted: owned || dimmed(model, field.key),
+            muted: owned || dimmed(model, &field.key),
         };
         let mut used = self.control(model, field, rect, row, cx);
         if owned && rect.width > used + 4 {
@@ -164,10 +165,28 @@ impl SettingsPage {
             theme.foreground
         };
         let style = theme.base().bg(fill).fg(fg);
-        let glyph = distros::id(field.key).map(|id| {
-            let color = theme.host(true, id).unwrap_or(fg);
-            Span::styled(format!("{}  ", icons::host(true, id)), style.fg(color))
-        });
+        let glyph = match SettingTarget::of(&field.key) {
+            SettingTarget::DistroColor(id) => {
+                let color = theme.host(true, id).unwrap_or(fg);
+                Some(Span::styled(
+                    format!("{}  ", icons::host(true, id)),
+                    style.fg(color),
+                ))
+            }
+            SettingTarget::HostGlyph(host) => {
+                let (remote, os) = live_host_os(model, host);
+                let (icon, color) = theme.machine_glyph(remote, os, host, "");
+                Some(Span::styled(
+                    format!("{icon}  "),
+                    style.fg(color.unwrap_or(fg)),
+                ))
+            }
+            SettingTarget::HostGlyphAdd | SettingTarget::DirectoryTitleAdd => Some(Span::styled(
+                format!("{}  ", icons::PLUS),
+                style.fg(theme.accent),
+            )),
+            _ => None,
+        };
         let pad = u16::from(rect.width > 1);
         cx.write(
             Rect::new(
@@ -178,7 +197,7 @@ impl SettingsPage {
             ),
             glyph
                 .into_iter()
-                .chain([Span::raw(self.label(field))])
+                .chain([Span::raw(self.label(field).to_owned())])
                 .collect::<Line>(),
             style,
         );
@@ -188,7 +207,7 @@ impl SettingsPage {
     fn control(
         &mut self,
         model: &Model,
-        field: &SettingDescriptor,
+        field: &SettingRow,
         area: Rect,
         row: RowCtx,
         cx: &mut Canvas,
@@ -210,30 +229,54 @@ impl SettingsPage {
             );
         }
         if let Some(range) = Range::of(&field.kind) {
-            return self.slider(field.key, range, number(model, field.key), area, row, cx);
+            return self.slider(&field.key, range, number(model, &field.key), area, row, cx);
         }
-        let value = SettingTarget::of(field.key).value(&model.settings);
-        let text = match field.kind {
-            SettingKind::Bool => {
-                return switch(cx, area, row, value.as_bool().unwrap_or(false));
-            }
-            SettingKind::Choice(_) => format!(
-                "{}  {}",
-                choice_label(value.as_str().unwrap_or_default()),
-                icons::EXPANDED
-            ),
-            SettingKind::Color | SettingKind::OptionalColor | SettingKind::Border => {
-                match value.as_str() {
+        let target = SettingTarget::of(&field.key);
+        let value = target.value(&model.settings);
+        let mut swatch = None;
+        let text = match target {
+            SettingTarget::HostGlyphAdd | SettingTarget::DirectoryTitleAdd => return 0,
+            SettingTarget::HostGlyph(host) => {
+                match hosts::lookup(&model.settings.host_glyphs, host, "") {
+                    Some(glyph) => {
+                        if let Some(hex) = &glyph.color {
+                            swatch = Theme::parse_color(hex);
+                            format!("   {hex}")
+                        } else if glyph.icon.is_some() {
+                            "Custom".into()
+                        } else {
+                            "Auto".into()
+                        }
+                    }
                     None => "Auto".into(),
-                    Some("none") => "None".into(),
-                    Some(hex) => format!("   {hex}"),
                 }
             }
-            SettingKind::Text => value.as_str().map_or_else(|| "Auto".into(), display_text),
-            SettingKind::Dimension => serde_json::from_value::<Dimension>(value.clone())
-                .map_or_else(|_| "Auto".into(), |dimension| dimension.to_string()),
-            SettingKind::List => format!("{} items", value.as_array().map_or(0, |v| v.len())),
-            _ => return 0,
+            SettingTarget::DirectoryTitle(_) => {
+                value.as_str().map_or_else(|| "Auto".into(), display_text)
+            }
+            _ => match field.kind {
+                SettingKind::Bool => {
+                    return switch(cx, area, row, value.as_bool().unwrap_or(false));
+                }
+                SettingKind::Choice(_) => format!(
+                    "{}  {}",
+                    choice_label(value.as_str().unwrap_or_default()),
+                    icons::EXPANDED
+                ),
+                SettingKind::Color | SettingKind::OptionalColor | SettingKind::Border => {
+                    swatch = value.as_str().and_then(Theme::parse_color);
+                    match value.as_str() {
+                        None => "Auto".into(),
+                        Some("none") => "None".into(),
+                        Some(hex) => format!("   {hex}"),
+                    }
+                }
+                SettingKind::Text => value.as_str().map_or_else(|| "Auto".into(), display_text),
+                SettingKind::Dimension => serde_json::from_value::<Dimension>(value.clone())
+                    .map_or_else(|_| "Auto".into(), |dimension| dimension.to_string()),
+                SettingKind::List => format!("{} items", value.as_array().map_or(0, |v| v.len())),
+                _ => return 0,
+            },
         };
         let width = text.width() as u16 + 4;
         if area.width < width + (area.width / 3).min(16) {
@@ -247,11 +290,7 @@ impl SettingsPage {
             text,
             theme.base().bg(fill).fg(fg),
         );
-        if let (
-            SettingKind::Color | SettingKind::OptionalColor | SettingKind::Border,
-            Some(color),
-        ) = (&field.kind, value.as_str().and_then(Theme::parse_color))
-        {
+        if let Some(color) = swatch {
             cx.mark(RoundedSurface {
                 square: true,
                 ..RoundedSurface::new(
@@ -263,7 +302,7 @@ impl SettingsPage {
             });
         }
         if matches!(field.kind, SettingKind::Choice(_)) {
-            self.anchors.push((field.key.into(), pill));
+            self.anchors.push((field.key.clone(), pill));
         }
         area.right().saturating_sub(pill.x)
     }
@@ -348,6 +387,20 @@ impl SettingsPage {
         cx.hit(ElementId::Slider(key.into()), track, "");
         width + 2 + VALUE_CELLS
     }
+}
+
+fn live_host_os<'a>(model: &'a Model, host: &str) -> (bool, &'a str) {
+    for tab in model.tabs.values() {
+        for pane in &tab.panes {
+            if hosts::match_rank(host, &pane.host, &tab.domain).is_some() {
+                return (pane.remote, pane.os.as_str());
+            }
+        }
+        if hosts::match_rank(host, &tab.host, &tab.domain).is_some() {
+            return (tab.remote, tab.os.as_str());
+        }
+    }
+    (true, "")
 }
 
 fn dimmed(model: &Model, key: &str) -> bool {

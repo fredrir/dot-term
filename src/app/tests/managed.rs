@@ -205,3 +205,57 @@ fn keybind_edits_survive_managed_file_reload_and_reset_to_defaults() {
         None
     );
 }
+
+#[test]
+fn host_glyphs_and_directory_titles_persist_to_managed_file_without_duplicating_lua_config() {
+    let mut app = configured(json!({
+        "settings": {
+            "host_glyphs": {"darkie": {"icon": "󰚀", "color": "#89b4fa"}},
+            "directory_titles": {"~/hello": "Wassup"},
+        },
+        "managed": {},
+    }));
+    app.dispatch(Intent::SetHostGlyph {
+        host: "archie".into(),
+        icon: Some("󰣇".into()),
+        color: Some("#a6e3a1".into()),
+    })
+    .unwrap();
+    app.dispatch(Intent::SetDirectoryTitle {
+        path: "darkie:~/hello".into(),
+        title: "Dark hello".into(),
+    })
+    .unwrap();
+    let source = app.take_managed_write().unwrap();
+    assert!(source.contains("host_glyphs"));
+    assert!(source.contains("archie"));
+    assert!(source.contains("#a6e3a1"));
+    assert!(source.contains("directory_titles"));
+    assert!(source.contains("darkie:~/hello"));
+    assert!(source.contains("Dark hello"));
+    assert!(!source.contains("Wassup"));
+    assert!(!source.contains("#89b4fa"));
+
+    app.complete_managed_write(Ok(()));
+    app.config(json!({
+        "settings": {
+            "host_glyphs": {"darkie": {"icon": "󰚀", "color": "#89b4fa"}},
+            "directory_titles": {"~/hello": "Wassup"},
+        },
+        "managed": {
+            "settings": {
+                "host_glyphs": {"archie": {"icon": "󰣇", "color": "#a6e3a1"}},
+                "directory_titles": {"darkie:~/hello": "Dark hello"},
+            },
+        },
+    }))
+    .unwrap();
+    assert_eq!(app.model().settings.host_glyphs.len(), 2);
+    assert_eq!(app.model().settings.directory_titles.len(), 2);
+    assert_eq!(app.model().settings.directory_titles["~/hello"], "Wassup");
+    assert_eq!(
+        app.model().settings.directory_titles["darkie:~/hello"],
+        "Dark hello"
+    );
+    assert!(app.take_managed_write().is_none());
+}

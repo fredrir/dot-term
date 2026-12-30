@@ -54,7 +54,7 @@ fn with_tabs(count: u64, selected: u64) -> Model {
     model
 }
 
-const TAB_ACTIONS: [&str; 10] = [
+const TAB_ACTIONS: [&str; 12] = [
     "rename",
     "pin",
     "move-top",
@@ -65,6 +65,8 @@ const TAB_ACTIONS: [&str; 10] = [
     "close",
     "close-below",
     "close-others",
+    "directory-title",
+    "host-glyph",
 ];
 
 fn open_tab_actions(ui: &mut SidebarUi, model: &Model) {
@@ -162,7 +164,14 @@ fn unadopted_panes_join_an_open_tab_search_and_enter_adopts() {
         os: "arch".into(),
         ..Default::default()
     };
-    ui.set_adoptable_panes(vec![AdoptablePane::new("remote", 7, &tab, None, "archie")]);
+    ui.set_adoptable_panes(vec![AdoptablePane::new(
+        "remote",
+        7,
+        &tab,
+        None,
+        &std::collections::BTreeMap::new(),
+        "archie",
+    )]);
     draw(&mut ui, &model);
     assert_eq!(results(&ui), ["adopt/remote/7"]);
 
@@ -209,7 +218,7 @@ fn tab_actions_shortcut_lists_actions_and_digits_run_them() {
     let model = with_tabs(3, 2);
     let mut ui = SidebarUi::new();
     open_tab_actions(&mut ui, &model);
-    assert_eq!(results(&ui), TAB_ACTIONS);
+    assert_eq!(results(&ui), &TAB_ACTIONS[..10]);
     assert!(matches!(
         ui.event(&model, UiInput::key(Key::Character('4')))
             .as_slice(),
@@ -263,7 +272,7 @@ fn disabled_tab_action_digits_leave_the_query_untouched() {
             .is_empty()
     );
     ui.render(&model, Rect::new(0, 0, 110, 42), Duration::ZERO);
-    assert_eq!(results(&ui), TAB_ACTIONS);
+    assert_eq!(results(&ui), &TAB_ACTIONS[..10]);
 }
 
 #[test]
@@ -458,4 +467,121 @@ fn space_launcher_obeys_custom_binding_and_global_shortcut_switch() {
     model.settings.keyboard_shortcuts = false;
     ui.event(&model, UiInput::key(Key::Function(12)));
     assert!(!ui.has_overlay());
+}
+
+#[test]
+fn tab_context_menu_sets_directory_title_and_host_glyph() {
+    let mut model = Model::default();
+    model.settings.animations = false;
+    model.home = Some("/Users/me".into());
+    model
+        .reconcile(
+            vec![HostTab {
+                id: 1,
+                title: "zsh".into(),
+                cwd: "/home/me/hello".into(),
+                home: Some("/home/me".into()),
+                host: "darkie.tailnet.ts.net".into(),
+                os: "arch".into(),
+                remote: true,
+                ..HostTab::default()
+            }],
+            Some(1),
+            true,
+        )
+        .unwrap();
+
+    let mut ui = SidebarUi::new();
+    ui.set_layout(32, 0);
+    draw(&mut ui, &model);
+    let tab = ui
+        .hit_regions()
+        .iter()
+        .find(|hit| hit.id == ElementId::Tab(1))
+        .unwrap()
+        .rect;
+
+    // Right-click tab -> Directory title -> All hosts (~/hello) -> "Wassup".
+    ui.event(
+        &model,
+        UiInput::PointerDown {
+            x: tab.x,
+            y: tab.y,
+            button: MouseButton::Right,
+            modifiers: Modifiers::default(),
+        },
+    );
+    draw(&mut ui, &model);
+    click(&mut ui, &model, &ElementId::Menu("directory-title".into()));
+    draw(&mut ui, &model);
+    assert_eq!(results(&ui), ["shared", "scoped"]);
+    click(&mut ui, &model, &ElementId::Menu("shared".into()));
+    ui.event(&model, UiInput::Text("Wassup".into()));
+    let intents = ui.event(&model, UiInput::key(Key::Enter));
+    assert!(matches!(
+        intents.as_slice(),
+        [UiIntent::Domain(Intent::SetDirectoryTitle { path, title })]
+            if path == "~/hello" && title == "Wassup"
+    ));
+    model
+        .dispatch(Intent::SetDirectoryTitle {
+            path: "~/hello".into(),
+            title: "Wassup".into(),
+        })
+        .unwrap();
+    draw(&mut ui, &model);
+
+    // Right-click tab -> Host glyph -> Edit icon -> "D", then Edit color -> "#89b4fa".
+    ui.event(
+        &model,
+        UiInput::PointerDown {
+            x: tab.x,
+            y: tab.y,
+            button: MouseButton::Right,
+            modifiers: Modifiers::default(),
+        },
+    );
+    draw(&mut ui, &model);
+    click(&mut ui, &model, &ElementId::Menu("host-glyph".into()));
+    draw(&mut ui, &model);
+    assert_eq!(results(&ui), ["icon", "color", "reset"]);
+    click(&mut ui, &model, &ElementId::Menu("icon".into()));
+    ui.event(&model, UiInput::Text("D".into()));
+    let intents = ui.event(&model, UiInput::key(Key::Enter));
+    assert!(matches!(
+        intents.as_slice(),
+        [UiIntent::Domain(Intent::SetHostGlyph { host, icon, color })]
+            if host == "darkie" && icon.as_deref() == Some("D") && color.is_none()
+    ));
+    model
+        .dispatch(Intent::SetHostGlyph {
+            host: "darkie".into(),
+            icon: Some("D".into()),
+            color: None,
+        })
+        .unwrap();
+    draw(&mut ui, &model);
+
+    ui.event(
+        &model,
+        UiInput::PointerDown {
+            x: tab.x,
+            y: tab.y,
+            button: MouseButton::Right,
+            modifiers: Modifiers::default(),
+        },
+    );
+    draw(&mut ui, &model);
+    click(&mut ui, &model, &ElementId::Menu("host-glyph".into()));
+    draw(&mut ui, &model);
+    click(&mut ui, &model, &ElementId::Menu("color".into()));
+    ui.event(&model, UiInput::Text("#89b4fa".into()));
+    let intents = ui.event(&model, UiInput::key(Key::Enter));
+    assert!(matches!(
+        intents.as_slice(),
+        [UiIntent::Domain(Intent::SetHostGlyph { host, icon, color })]
+            if host == "darkie"
+                && icon.as_deref() == Some("D")
+                && color.as_deref() == Some("#89b4fa")
+    ));
 }

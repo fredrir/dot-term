@@ -18,6 +18,11 @@ pub(crate) enum Action {
     EditSpaceRules(SpaceId),
     DeleteSpace(SpaceId),
     RenameTab(TabId),
+    DirectoryTitleMenu(TabId),
+    EditDirectoryTitle(String),
+    HostGlyphMenu(String),
+    EditHostGlyphIcon(String),
+    EditHostGlyphColor(String),
     MoveTab(TabId),
     CloseTab(TabId),
     KillPane(TabId, PaneId),
@@ -58,6 +63,7 @@ impl Action {
                 | Intent::MoveTab { id, .. },
             )
             | Self::RenameTab(id)
+            | Self::DirectoryTitleMenu(id)
             | Self::MoveTab(id)
             | Self::MoveToFolder(id)
             | Self::CloseTab(id)
@@ -307,6 +313,11 @@ impl SidebarUi {
                     self.open_form("Rename tab", FormKind::RenameTab(id), tab.display_title());
                 }
             }
+            Action::DirectoryTitleMenu(id) => self.open_directory_title_menu(model, id),
+            Action::EditDirectoryTitle(path) => self.open_directory_title_form(model, path),
+            Action::HostGlyphMenu(host) => self.open_host_glyph_menu(model, host),
+            Action::EditHostGlyphIcon(host) => self.open_host_glyph_icon_form(model, host),
+            Action::EditHostGlyphColor(host) => self.open_host_glyph_color_form(model, host),
             Action::MoveTab(id) => {
                 let items = model
                     .spaces
@@ -402,6 +413,170 @@ impl SidebarUi {
         }
     }
 
+    pub(crate) fn open_directory_title_menu(&mut self, model: &Model, id: TabId) {
+        let Some(tab) = model.tabs.get(&id) else {
+            return;
+        };
+        let home = tab.home.as_deref().or(model.home.as_deref());
+        let Some(shared) = dot_term_core::directories::canonical_key(&tab.cwd, home) else {
+            return;
+        };
+        let Some(host) = dot_term_core::hosts::target_host(&tab.host, &tab.domain) else {
+            self.open_directory_title_form(model, shared);
+            return;
+        };
+        let scoped = dot_term_core::directories::scoped_key(&host, &shared);
+        let shared_existing =
+            dot_term_core::directories::find_exact(&model.settings.directory_titles, &shared)
+                .map(|(_, title)| title);
+        let scoped_existing =
+            dot_term_core::directories::find_exact(&model.settings.directory_titles, &scoped)
+                .map(|(_, title)| title);
+        let shared_owned = model.is_directory_title_owned(&shared);
+        let scoped_owned = model.is_directory_title_owned(&scoped);
+        let mut all_item = MenuItem::new(
+            "shared",
+            format!("All hosts ({shared})"),
+            Action::EditDirectoryTitle(shared.clone()),
+        )
+        .enabled(!shared_owned);
+        if let Some(title) = shared_existing {
+            all_item.hint = title.to_owned();
+        }
+        let mut host_item = MenuItem::new(
+            "scoped",
+            format!("{host} ({scoped})"),
+            Action::EditDirectoryTitle(scoped.clone()),
+        )
+        .enabled(!scoped_owned);
+        if let Some(title) = scoped_existing {
+            host_item.hint = title.to_owned();
+        }
+        let mut items = vec![all_item, host_item];
+        if scoped_existing.is_some() && !scoped_owned {
+            items.push(MenuItem::new(
+                "clear-scoped",
+                format!("Clear {scoped}"),
+                Action::Domain(Intent::SetDirectoryTitle {
+                    path: scoped,
+                    title: String::new(),
+                }),
+            ));
+        }
+        if shared_existing.is_some() && !shared_owned {
+            items.push(MenuItem::new(
+                "clear-shared",
+                format!("Clear {shared}"),
+                Action::Domain(Intent::SetDirectoryTitle {
+                    path: shared,
+                    title: String::new(),
+                }),
+            ));
+        }
+        self.push_menu("Directory title", items);
+    }
+
+    pub(crate) fn open_directory_title_form(&mut self, model: &Model, path: String) {
+        if model.is_directory_title_owned(&path) {
+            return;
+        }
+        let existing =
+            dot_term_core::directories::find_exact(&model.settings.directory_titles, &path)
+                .map(|(_, title)| title)
+                .unwrap_or("");
+        self.open_form(
+            format!("Directory title ({path})"),
+            FormKind::DirectoryTitle(path),
+            existing,
+        );
+    }
+
+    pub(crate) fn open_add_directory_title_form(&mut self, model: &Model) {
+        let initial = model
+            .selected_tab
+            .and_then(|id| model.tabs.get(&id))
+            .and_then(|tab| {
+                dot_term_core::directories::canonical_key(
+                    &tab.cwd,
+                    tab.home.as_deref().or(model.home.as_deref()),
+                )
+            })
+            .unwrap_or_default();
+        self.open_form("Directory path", FormKind::AddDirectoryPath, &initial);
+    }
+
+    pub(crate) fn open_host_glyph_menu(&mut self, model: &Model, host: String) {
+        if host.is_empty() {
+            return;
+        }
+        let owned = model.is_host_glyph_owned(&host);
+        let current = dot_term_core::hosts::lookup_entry(&model.settings.host_glyphs, &host, "");
+        let key = current
+            .map(|(matched, _)| matched.to_owned())
+            .unwrap_or(host);
+        let glyph = current.map(|(_, glyph)| glyph);
+        let mut icon_item =
+            MenuItem::new("icon", "Edit icon", Action::EditHostGlyphIcon(key.clone()))
+                .enabled(!owned);
+        icon_item.hint = glyph
+            .and_then(|g| g.icon.clone())
+            .unwrap_or_else(|| "Auto".into());
+        let mut color_item = MenuItem::new(
+            "color",
+            "Edit color",
+            Action::EditHostGlyphColor(key.clone()),
+        )
+        .enabled(!owned);
+        color_item.hint = glyph
+            .and_then(|g| g.color.clone())
+            .unwrap_or_else(|| "Auto".into());
+        let reset_item = MenuItem::new(
+            "reset",
+            "Reset to default",
+            Action::Domain(Intent::SetHostGlyph {
+                host: key.clone(),
+                icon: None,
+                color: None,
+            }),
+        )
+        .enabled(!owned && glyph.is_some_and(|g| !g.is_empty()));
+        self.push_menu(
+            format!("Host glyph ({key})"),
+            vec![icon_item, color_item, reset_item],
+        );
+    }
+
+    pub(crate) fn open_host_glyph_icon_form(&mut self, model: &Model, host: String) {
+        if model.is_host_glyph_owned(&host) {
+            return;
+        }
+        let current = dot_term_core::hosts::lookup(&model.settings.host_glyphs, &host, "")
+            .and_then(|g| g.icon.as_deref())
+            .unwrap_or("");
+        self.open_form(
+            format!("Host icon ({host})"),
+            FormKind::HostGlyphIcon(host),
+            current,
+        );
+    }
+
+    pub(crate) fn open_host_glyph_color_form(&mut self, model: &Model, host: String) {
+        if model.is_host_glyph_owned(&host) {
+            return;
+        }
+        let current = dot_term_core::hosts::lookup(&model.settings.host_glyphs, &host, "")
+            .and_then(|g| g.color.as_deref())
+            .unwrap_or("");
+        let fallback = host_default_color(model, &self.theme, &host);
+        self.open_color_form(
+            &format!("Host color ({host})"),
+            FormKind::HostGlyphColor(host),
+            current,
+            None,
+            fallback,
+        );
+    }
+
     pub(crate) fn close_tab(&mut self, model: &Model, id: TabId, intents: &mut Vec<UiIntent>) {
         if !EntityRef::Tab(id).exists(model) {
             return;
@@ -413,6 +588,28 @@ impl SidebarUi {
             self.run_action(model, Action::Domain(Intent::CloseTab(id)), intents);
         }
     }
+}
+
+pub(crate) fn host_default_color(
+    model: &Model,
+    theme: &crate::theme::Theme,
+    host: &str,
+) -> ratatui::style::Color {
+    for tab in model.tabs.values() {
+        for pane in &tab.panes {
+            if dot_term_core::hosts::match_rank(host, &pane.host, &tab.domain).is_some() {
+                return theme
+                    .host(pane.remote, &pane.os)
+                    .unwrap_or_else(|| theme.tab_text());
+            }
+        }
+        if dot_term_core::hosts::match_rank(host, &tab.host, &tab.domain).is_some() {
+            return theme
+                .host(tab.remote, &tab.os)
+                .unwrap_or_else(|| theme.tab_text());
+        }
+    }
+    theme.host(true, "").unwrap_or(theme.accent)
 }
 
 pub(crate) fn toggle_rail(model: &Model) -> Intent {

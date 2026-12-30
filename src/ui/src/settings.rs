@@ -12,6 +12,10 @@ pub(crate) enum SettingTarget<'a> {
     Shortcut(&'a str),
     DistroColor(&'a str),
     PaddingSide(&'a str),
+    HostGlyph(&'a str),
+    HostGlyphAdd,
+    DirectoryTitle(&'a str),
+    DirectoryTitleAdd,
 }
 
 impl<'a> SettingTarget<'a> {
@@ -22,6 +26,14 @@ impl<'a> SettingTarget<'a> {
             Self::DistroColor(id)
         } else if let Some(side) = padding::side(key) {
             Self::PaddingSide(side)
+        } else if let Some(host) = key.strip_prefix("host.") {
+            Self::HostGlyph(host)
+        } else if key == "host_add" {
+            Self::HostGlyphAdd
+        } else if let Some(path) = key.strip_prefix("directory.") {
+            Self::DirectoryTitle(path)
+        } else if key == "directory_add" {
+            Self::DirectoryTitleAdd
         } else {
             Self::Setting(key)
         }
@@ -33,6 +45,8 @@ impl<'a> SettingTarget<'a> {
             Self::Shortcut(_) => "keybinds",
             Self::DistroColor(_) => "distro_colors",
             Self::PaddingSide(_) => "quick_terminal_window_padding",
+            Self::HostGlyph(_) | Self::HostGlyphAdd => "host_glyphs",
+            Self::DirectoryTitle(_) | Self::DirectoryTitleAdd => "directory_titles",
         }
     }
 
@@ -42,6 +56,10 @@ impl<'a> SettingTarget<'a> {
             Self::Shortcut(action) => (keybinds::DESCRIPTORS, action),
             Self::DistroColor(id) => (distros::DESCRIPTORS, id),
             Self::PaddingSide(side) => (padding::DESCRIPTORS, side),
+            Self::HostGlyph(_) | Self::HostGlyphAdd => return settings::descriptor("host_glyphs"),
+            Self::DirectoryTitle(_) | Self::DirectoryTitleAdd => {
+                return settings::descriptor("directory_titles");
+            }
         };
         fields.iter().find(|field| {
             field
@@ -57,6 +75,16 @@ impl<'a> SettingTarget<'a> {
             Self::Shortcut(action) => json!(keybinds::bindings(settings, action)),
             Self::DistroColor(id) => json!(settings.distro_colors.get(id)),
             Self::PaddingSide(side) => json!(settings.quick_terminal_window_padding.side(side)),
+            Self::HostGlyph(host) => json!(dot_term_core::hosts::lookup(
+                &settings.host_glyphs,
+                host,
+                ""
+            )),
+            Self::DirectoryTitle(path) => json!(
+                dot_term_core::directories::find_exact(&settings.directory_titles, path)
+                    .map(|(_, title)| title)
+            ),
+            Self::HostGlyphAdd | Self::DirectoryTitleAdd => Value::Null,
         }
     }
 
@@ -68,6 +96,13 @@ impl<'a> SettingTarget<'a> {
                 .is_some_and(|keys| *keys != json!(keybinds::defaults(action))),
             Self::DistroColor(id) => current[key][id] != defaults[key][id],
             Self::PaddingSide(side) => current[key][side] != defaults[key][side],
+            Self::HostGlyph(host) => current[key]
+                .as_object()
+                .is_some_and(|entries| dot_term_core::hosts::find_key_ci(entries, host).is_some()),
+            Self::DirectoryTitle(path) => current[key].as_object().is_some_and(|entries| {
+                dot_term_core::directories::find_key_canonical(entries, path).is_some()
+            }),
+            Self::HostGlyphAdd | Self::DirectoryTitleAdd => false,
             Self::Setting(_) => current.get(key) != defaults.get(key),
         }
     }
@@ -76,6 +111,10 @@ impl<'a> SettingTarget<'a> {
         let descriptor = self.descriptor().ok_or("This setting no longer exists")?;
         let value = match self {
             Self::Shortcut(_) => return Err("Use the keybind editor".into()),
+            Self::HostGlyph(_) | Self::HostGlyphAdd => return Err("Use the host glyph menu".into()),
+            Self::DirectoryTitle(_) | Self::DirectoryTitleAdd => {
+                return Err("Use the directory title editor".into());
+            }
             Self::PaddingSide(_) => json!(
                 (!text.is_empty())
                     .then(|| Dimension::from_text(text))
@@ -87,6 +126,8 @@ impl<'a> SettingTarget<'a> {
                 | SettingKind::Opacity
                 | SettingKind::Scale
                 | SettingKind::Colors
+                | SettingKind::HostGlyphs
+                | SettingKind::DirectoryTitles
                 | SettingKind::List => {
                     serde_json::from_str(text).map_err(|error| format!("Invalid value: {error}"))?
                 }
@@ -134,14 +175,27 @@ impl<'a> SettingTarget<'a> {
             }
             Self::DistroColor(_) => self.set(settings, self.value(&Settings::default())),
             Self::PaddingSide(_) => self.set(settings, Value::Null),
+            Self::HostGlyph(host) => Ok(Intent::SetHostGlyph {
+                host: host.into(),
+                icon: None,
+                color: None,
+            }),
+            Self::DirectoryTitle(path) => Ok(Intent::SetDirectoryTitle {
+                path: path.into(),
+                title: String::new(),
+            }),
+            Self::HostGlyphAdd | Self::DirectoryTitleAdd => Err("Nothing to reset".into()),
         }
     }
 }
 
 pub(crate) fn managed_in_lua(model: &Model, key: &str) -> bool {
-    model
-        .config_owned
-        .contains(SettingTarget::of(key).setting_key())
+    match SettingTarget::of(key) {
+        SettingTarget::HostGlyph(host) => model.is_host_glyph_owned(host),
+        SettingTarget::DirectoryTitle(path) => model.is_directory_title_owned(path),
+        SettingTarget::HostGlyphAdd | SettingTarget::DirectoryTitleAdd => false,
+        target => model.config_owned.contains(target.setting_key()),
+    }
 }
 
 impl SidebarUi {

@@ -130,7 +130,7 @@ impl SidebarUi {
         let next = (at + delta).rem_euclid(CATEGORIES.len() as isize) as usize;
         self.settings_select_category(CATEGORIES[next].0.into());
         if in_list && let Some(field) = self.settings.fields(model).first() {
-            self.settings_focus_setting(model, field.key);
+            self.settings_focus_setting(model, &field.key);
         }
     }
 
@@ -210,7 +210,7 @@ impl SidebarUi {
             match self.editor_key(EditorSlot::SettingsSearch, &key, mods, intents) {
                 EditResult::Submit => {
                     if let Some(field) = self.settings.fields(model).first() {
-                        self.settings_focus_setting(model, field.key);
+                        self.settings_focus_setting(model, &field.key);
                     }
                 }
                 EditResult::Cancel => {
@@ -232,7 +232,7 @@ impl SidebarUi {
             match key {
                 Key::Down | Key::Up if !fields.is_empty() => {
                     let at = if key == Key::Down { 0 } else { last };
-                    self.settings_focus_setting(model, fields[at].key);
+                    self.settings_focus_setting(model, &fields[at].key);
                 }
                 Key::Enter | Key::Character(' ') => self.activate_element(
                     model,
@@ -246,10 +246,10 @@ impl SidebarUi {
             }
             return;
         }
-        let field = fields.get(self.settings.selected).copied().filter(|field| {
+        let field = fields.get(self.settings.selected).filter(|field| {
             self.focused
                 .as_ref()
-                .is_none_or(|focused| focused.setting() == Some(field.key))
+                .is_none_or(|focused| focused.setting() == Some(field.key.as_str()))
         });
         let ranged = field.is_some_and(|field| Range::of(&field.kind).is_some());
         match key {
@@ -259,10 +259,10 @@ impl SidebarUi {
             }
             Key::Up if search => {}
             Key::Up if field.is_some() && self.settings.selected == 0 => {
-                self.settings_focus_setting(model, fields[last].key)
+                self.settings_focus_setting(model, &fields[last].key)
             }
             Key::Down if field.is_some() && self.settings.selected == last => {
-                self.settings_focus_setting(model, fields[0].key)
+                self.settings_focus_setting(model, &fields[0].key)
             }
             Key::Down | Key::Up | Key::PageDown | Key::PageUp | Key::Home | Key::End => {
                 self.settings.selected = match key {
@@ -276,13 +276,13 @@ impl SidebarUi {
                     _ => self.settings.selected,
                 };
                 if let Some(field) = fields.get(self.settings.selected) {
-                    self.settings_focus_setting(model, field.key);
+                    self.settings_focus_setting(model, &field.key);
                 }
                 self.frame.dirty = true;
             }
             Key::Delete | Key::Backspace => {
                 if let Some(field) = field {
-                    self.reset_setting(model, field.key, intents);
+                    self.reset_setting(model, &field.key, intents);
                 }
             }
             Key::Enter | Key::Character(' ') => {
@@ -294,11 +294,11 @@ impl SidebarUi {
                 {
                     self.activate_element(model, id, intents);
                 } else if let Some(field) = field {
-                    self.edit_setting(model, field.key, intents);
+                    self.edit_setting(model, &field.key, intents);
                 }
             }
             Key::Character(digit) if ranged && digit.is_ascii_digit() && !mods.command() => {
-                self.start_entry(model, field.unwrap().key, Some(digit));
+                self.start_entry(model, &field.unwrap().key, Some(digit));
             }
             Key::Character(character) if !mods.command() && !mods.alt => {
                 self.settings_input_text(&character.to_string())
@@ -318,6 +318,25 @@ impl SidebarUi {
         }
         if managed_in_lua(model, key) {
             return;
+        }
+        match target {
+            SettingTarget::HostGlyph(host) => {
+                self.open_host_glyph_menu(model, host.into());
+                return;
+            }
+            SettingTarget::HostGlyphAdd => {
+                self.open_form("Host name", FormKind::AddHostGlyph, "");
+                return;
+            }
+            SettingTarget::DirectoryTitle(path) => {
+                self.open_directory_title_form(model, path.into());
+                return;
+            }
+            SettingTarget::DirectoryTitleAdd => {
+                self.open_add_directory_title_form(model);
+                return;
+            }
+            _ => {}
         }
         let Some(descriptor) = target.descriptor() else {
             return;
@@ -386,8 +405,15 @@ impl SidebarUi {
                     "search_match_color" => widget.other_match.0,
                     _ => self.theme.accent,
                 };
+                let label = self
+                    .settings
+                    .fields(model)
+                    .into_iter()
+                    .find(|field| field.key == key)
+                    .map(|field| self.settings.label(&field).to_owned())
+                    .unwrap_or_else(|| descriptor.label.into());
                 self.open_color_form(
-                    self.settings.label(descriptor),
+                    &label,
                     FormKind::Setting(key.into()),
                     value.as_str().unwrap_or(""),
                     default.as_str(),

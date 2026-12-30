@@ -51,6 +51,17 @@ CONSUMERS = {
     "  preserve = true } })\n",
     "invalid-program": "local tabs = require 'plugin.init'\n"
     "tabs.action({ QuickTerminal = { args = { 'lazygit' }, hide_on_escape = 'sometimes' } })\n",
+    "hosts-and-dirs": "local tabs = require 'plugin.init'\n"
+    "tabs.apply_to_config({}, {settings = {\n"
+    "  host_glyphs = { darkie = { icon = '★', color = '#89b4fa' }, archie = { color = '#a6e3a1' } },\n"
+    "  directory_titles = { ['~/hello'] = 'Wassup', ['darkie:~/hello'] = 'Dark hello' },\n"
+    "}})\n"
+    "tabs.action({ SetHostGlyph = { host = 'darkie', icon = '★', color = '#89b4fa' } })\n"
+    "tabs.action({ SetDirectoryTitle = { path = '~/hello', title = 'Wassup' } })\n",
+    "invalid-host-glyphs": "local tabs = require 'plugin.init'\n"
+    "tabs.apply_to_config({}, {settings = {host_glyphs = { darkie = '#89b4fa' }}})\n",
+    "invalid-directory-titles": "local tabs = require 'plugin.init'\n"
+    "tabs.apply_to_config({}, {settings = {directory_titles = { ['~/hello'] = 123 }}})\n",
 }
 
 

@@ -1,8 +1,11 @@
 use super::SettingsPage;
 use crate::icons;
 use crate::settings::SettingTarget;
-use dot_term_core::{Model, SettingDescriptor, Settings, distros, keybinds, padding, settings};
+use dot_term_core::{
+    Model, SettingDescriptor, SettingKind, Settings, distros, hosts, keybinds, padding, settings,
+};
 use serde_json::Value;
+use std::collections::BTreeSet;
 
 pub(super) const CATEGORIES: &[(&str, &str, &str)] = &[
     ("all", "All", icons::ALL),
@@ -44,6 +47,29 @@ const ALSO_IN: &[(&str, &str, &str)] = &[
     ("appearance", "local_glyph_color", "Local glyph"),
 ];
 
+#[derive(Clone, Debug)]
+pub(crate) struct SettingRow {
+    pub key: String,
+    pub label: String,
+    pub group: &'static str,
+    pub kind: SettingKind,
+    pub description: String,
+    pub keywords: String,
+}
+
+impl SettingRow {
+    fn from_descriptor(field: &'static SettingDescriptor) -> Self {
+        Self {
+            key: field.key.into(),
+            label: field.label.into(),
+            group: field.group,
+            kind: field.kind.clone(),
+            description: field.description.into(),
+            keywords: String::new(),
+        }
+    }
+}
+
 pub(super) fn choice_label(choice: &str) -> String {
     let mut chars = choice.chars().map(|c| if c == '_' { ' ' } else { c });
     chars.next().map_or_else(String::new, |first| {
@@ -51,14 +77,24 @@ pub(super) fn choice_label(choice: &str) -> String {
     })
 }
 
-pub(super) fn action(field: &SettingDescriptor) -> Option<&'static str> {
+pub(super) fn action(field: &SettingRow) -> Option<&str> {
     field.key.strip_prefix("shortcut.")
 }
 
-/// The heading above each row that starts a section: groups in All, remote glyphs anywhere.
-pub(super) fn sections(fields: &[&SettingDescriptor], all: bool) -> Vec<Option<&'static str>> {
-    let section = |field: &SettingDescriptor| match field.key {
+fn is_host_row(key: &str) -> bool {
+    key.starts_with("host.") || key == "host_add"
+}
+
+fn is_directory_row(key: &str) -> bool {
+    key.starts_with("directory.") || key == "directory_add"
+}
+
+/// The heading above each row that starts a section: groups in All, named subsections anywhere.
+pub(super) fn sections(fields: &[SettingRow], all: bool) -> Vec<Option<&'static str>> {
+    let section = |field: &SettingRow| match field.key.as_str() {
         key if distros::id(key).is_some() => Some("Remote glyphs"),
+        key if is_host_row(key) => Some("Host glyphs"),
+        key if is_directory_row(key) => Some("Directory titles"),
         _ if all => Some(
             CATEGORIES
                 .iter()
@@ -72,7 +108,7 @@ pub(super) fn sections(fields: &[&SettingDescriptor], all: bool) -> Vec<Option<&
         .enumerate()
         .map(|(index, field)| {
             let name = section(field)?;
-            (index == 0 || section(fields[index - 1]) != Some(name)).then_some(name)
+            (index == 0 || section(&fields[index - 1]) != Some(name)).then_some(name)
         })
         .collect()
 }
@@ -116,63 +152,194 @@ impl Changed {
             defaults: serde_json::to_value(Settings::default()).unwrap_or_default(),
         }
     }
-    pub(super) fn contains(&self, field: &SettingDescriptor) -> bool {
-        SettingTarget::of(field.key).changed(&self.current, &self.defaults)
+    pub(super) fn contains(&self, field: &SettingRow) -> bool {
+        SettingTarget::of(&field.key).changed(&self.current, &self.defaults)
     }
 }
 
+fn host_rows(model: &Model) -> Vec<SettingRow> {
+    let mut seen = BTreeSet::new();
+    let mut names = Vec::new();
+    for host in model.settings.host_glyphs.keys() {
+        if seen.insert(host.to_ascii_lowercase()) {
+            names.push(host.clone());
+        }
+    }
+    let mut live = BTreeSet::new();
+    for tab in model.tabs.values() {
+        if hosts::lookup(&model.settings.host_glyphs, &tab.host, &tab.domain).is_none()
+            && let Some(name) = hosts::target_host(&tab.host, &tab.domain)
+        {
+            live.insert(name);
+        }
+        for pane in &tab.panes {
+            if hosts::lookup(&model.settings.host_glyphs, &pane.host, &tab.domain).is_none()
+                && let Some(name) = hosts::target_host(&pane.host, &tab.domain)
+            {
+                live.insert(name);
+            }
+        }
+    }
+    for host in live {
+        if seen.insert(host.to_ascii_lowercase()) {
+            names.push(host);
+        }
+    }
+    let mut rows: Vec<_> = names
+        .into_iter()
+        .map(|host| {
+            let color = hosts::lookup(&model.settings.host_glyphs, &host, "")
+                .and_then(|g| g.color.as_deref())
+                .unwrap_or("");
+            SettingRow {
+                key: format!("host.{host}"),
+                label: host.clone(),
+                group: "theme",
+                kind: SettingKind::HostGlyphs,
+                description: "Custom icon and color for this host".into(),
+                keywords: format!("host_glyphs host glyph {host} {color}"),
+            }
+        })
+        .collect();
+    rows.push(SettingRow {
+        key: "host_add".into(),
+        label: "Add host glyph".into(),
+        group: "theme",
+        kind: SettingKind::HostGlyphs,
+        description: "Assign a custom icon or color to a hostname".into(),
+        keywords: "host_glyphs host glyph add custom icon color".into(),
+    });
+    rows
+}
+
+fn directory_rows(model: &Model) -> Vec<SettingRow> {
+    let mut rows: Vec<_> = model
+        .settings
+        .directory_titles
+        .iter()
+        .map(|(path, title)| SettingRow {
+            key: format!("directory.{path}"),
+            label: path.clone(),
+            group: "appearance",
+            kind: SettingKind::DirectoryTitles,
+            description: "Persisted tab title for this directory".into(),
+            keywords: format!("directory_titles directory title {path} {title}"),
+        })
+        .collect();
+    rows.push(SettingRow {
+        key: "directory_add".into(),
+        label: "Add directory title".into(),
+        group: "appearance",
+        kind: SettingKind::DirectoryTitles,
+        description: "Set a persisted tab title for a directory path".into(),
+        keywords: "directory_titles directory title add path".into(),
+    });
+    rows
+}
+
 impl SettingsPage {
-    pub(crate) fn fields(&self, model: &Model) -> Vec<&'static SettingDescriptor> {
+    pub(crate) fn fields(&self, model: &Model) -> Vec<SettingRow> {
         if let Some(chord) = &self.chord {
             return keybinds::DESCRIPTORS
                 .iter()
                 .filter(|field| {
-                    action(field).is_some_and(|action| {
+                    field.key.strip_prefix("shortcut.").is_some_and(|action| {
                         keybinds::bindings(&model.settings, action).contains(chord)
                     })
                 })
+                .map(SettingRow::from_descriptor)
                 .collect();
         }
         let query = self.query.text().trim().to_lowercase();
         let borrowed = ALSO_IN
             .iter()
             .filter(|(category, ..)| *category == self.category)
-            .filter_map(|(_, key, _)| settings::descriptor(key));
-        let mut fields: Vec<_> = settings::DESCRIPTORS
+            .filter_map(|(_, key, _)| settings::descriptor(key))
+            .map(SettingRow::from_descriptor);
+        let mut fields: Vec<SettingRow> = Vec::new();
+        for field in settings::DESCRIPTORS
             .iter()
             .filter(|field| field.key != "keybinds")
-            .flat_map(|field| match field.key {
-                "distro_colors" => distros::DESCRIPTORS,
-                "quick_terminal_window_padding" => padding::DESCRIPTORS,
-                _ => std::slice::from_ref(field),
-            })
-            .chain(keybinds::DESCRIPTORS.iter())
-            .filter(|field| {
-                self.category == "all"
-                    || field.group == self.category
-                    || (self.category == "keybinds" && action(field).is_some())
-            })
-            .chain(borrowed)
-            .filter(|field| {
-                query.is_empty()
-                    || [field.key, self.label(field), field.description, field.group]
-                        .iter()
-                        .any(|text| text.to_lowercase().contains(&query))
-            })
-            .collect();
-        // Remote glyphs close the Colors tab, after the quick terminal colors.
+        {
+            match field.key {
+                "distro_colors" => {
+                    fields.extend(distros::DESCRIPTORS.iter().map(SettingRow::from_descriptor));
+                }
+                "quick_terminal_window_padding" => {
+                    fields.extend(padding::DESCRIPTORS.iter().map(SettingRow::from_descriptor));
+                }
+                "host_glyphs" => fields.extend(host_rows(model)),
+                "directory_titles" => fields.extend(directory_rows(model)),
+                _ => fields.push(SettingRow::from_descriptor(field)),
+            }
+        }
+        fields.extend(
+            keybinds::DESCRIPTORS
+                .iter()
+                .map(SettingRow::from_descriptor),
+        );
+        fields.retain(|field| {
+            self.category == "all"
+                || field.group == self.category
+                || (self.category == "keybinds" && action(field).is_some())
+        });
+        fields.extend(borrowed);
+        fields.retain(|field| {
+            query.is_empty()
+                || [
+                    field.key.as_str(),
+                    self.label(field),
+                    field.description.as_str(),
+                    field.group,
+                    field.keywords.as_str(),
+                ]
+                .iter()
+                .any(|text| text.to_lowercase().contains(&query))
+        });
+        // Subsections stay grouped; remote glyphs close the Colors tab.
         if self.category == "theme" {
-            fields.sort_by_key(|field| distros::id(field.key).is_some());
+            fields.sort_by_key(|field| {
+                if distros::id(&field.key).is_some() {
+                    2u8
+                } else if is_host_row(&field.key) {
+                    1
+                } else {
+                    0
+                }
+            });
+        } else if self.category == "appearance" {
+            fields.sort_by_key(|field| {
+                if action(field).is_some() {
+                    2u8
+                } else if is_directory_row(&field.key) {
+                    1
+                } else {
+                    0
+                }
+            });
         } else if self.category == "all" {
-            fields.sort_by_key(|field| CATEGORIES.iter().position(|(id, ..)| *id == field.group));
+            fields.sort_by_key(|field| {
+                let category = CATEGORIES
+                    .iter()
+                    .position(|(id, ..)| *id == field.group)
+                    .unwrap_or(usize::MAX);
+                let subsection = if distros::id(&field.key).is_some() {
+                    2u8
+                } else if is_host_row(&field.key) || is_directory_row(&field.key) {
+                    1
+                } else {
+                    0
+                };
+                (category, subsection)
+            });
         }
         fields
     }
 
-    pub(crate) fn label(&self, field: &SettingDescriptor) -> &'static str {
+    pub(crate) fn label<'a>(&self, field: &'a SettingRow) -> &'a str {
         ALSO_IN
             .iter()
             .find(|(category, key, _)| *category == self.category && *key == field.key)
-            .map_or(field.label, |(.., label)| label)
+            .map_or(field.label.as_str(), |(.., label)| *label)
     }
 }

@@ -616,6 +616,8 @@ fn folder_shortcuts_use_the_current_tabs_folder() {
 fn tab_actions_are_inert_without_a_tab_and_while_settings_are_open() {
     for action in [
         "rename_tab",
+        "set_directory_title",
+        "edit_host_glyph",
         "pin_tab",
         "move_tab_top",
         "move_tab_bottom",

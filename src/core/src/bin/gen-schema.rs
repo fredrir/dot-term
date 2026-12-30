@@ -170,6 +170,7 @@ fn definitions() -> Map<String, Value> {
     generator.subschema_for::<dot_term_core::Tab>();
     generator.subschema_for::<dot_term_core::WindowContext>();
     generator.subschema_for::<dot_term_core::Action>();
+    generator.subschema_for::<dot_term_core::HostGlyph>();
     generator.subschema_for::<settings::MenuEntry>();
     let mut definitions = generator.take_definitions(true);
     // Settings are annotated from their descriptors, which carry ranges and descriptions.
@@ -193,6 +194,8 @@ fn setting_type(kind: &SettingKind) -> String {
                 .collect::<Vec<_>>()
                 .join("|")
         ),
+        SettingKind::HostGlyphs => format!("table<string, {PREFIX}HostGlyph>"),
+        SettingKind::DirectoryTitles => "table<string, string>".into(),
         SettingKind::Choice(choices) => choices
             .iter()
             .map(|c| format!("'{c}'"))
@@ -306,6 +309,8 @@ fn generate(format: &str) -> Result<String, String> {
                         "Pixels, or a `px`, `%`, `pt` or `cell` string".into()
                     }
                     SettingKind::Colors => "Object of hex colors".into(),
+                    SettingKind::HostGlyphs => "Object of `{icon?, color?}`".into(),
+                    SettingKind::DirectoryTitles => "Object of path to title".into(),
                     SettingKind::Choice(choices) => choices
                         .iter()
                         .map(|value| format!("`{value}`"))

@@ -23,6 +23,8 @@ impl Model {
                 | Intent::ToggleFolder(_)
                 | Intent::ToggleSpace(_)
                 | Intent::SetSetting { .. }
+                | Intent::SetHostGlyph { .. }
+                | Intent::SetDirectoryTitle { .. }
                 | Intent::ResetSetting(_)
                 | Intent::ResetSettings
                 | Intent::SetRail(_)
@@ -69,6 +71,8 @@ impl Model {
             Intent::ReturnToAuto(id) => self.return_to_auto(id)?,
             Intent::MoveTabToNewWindow(id) => self.move_to_new_window(id, &mut commands)?,
             Intent::SetSetting { key, value } => self.set_setting(key, value)?,
+            Intent::SetHostGlyph { host, icon, color } => self.set_host_glyph(host, icon, color)?,
+            Intent::SetDirectoryTitle { path, title } => self.set_directory_title(path, title)?,
             Intent::ResetSetting(key) => self.reset_setting(key)?,
             Intent::ResetSettings => self.reset_settings()?,
             Intent::SetRail(rail) => self.set_rail(rail),

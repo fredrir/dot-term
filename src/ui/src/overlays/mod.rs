@@ -16,11 +16,12 @@ use crate::input::TextEditor;
 use dot_term_core::{Model, SpaceId, TabId};
 use launcher::Launcher;
 use ratatui::layout::Rect;
+use std::borrow::Cow;
 
 #[derive(Clone, Debug)]
 pub(crate) struct MenuItem {
     pub id: String,
-    pub icon: &'static str,
+    pub icon: Cow<'static, str>,
     pub icon_color: Option<ratatui::style::Color>,
     pub index: Option<usize>,
     pub label: String,
@@ -52,7 +53,7 @@ impl MenuItem {
     pub(crate) fn new(id: impl Into<String>, label: impl Into<String>, action: Action) -> Self {
         Self {
             id: id.into(),
-            icon: "",
+            icon: Cow::Borrowed(""),
             icon_color: None,
             index: None,
             label: label.into(),
@@ -145,6 +146,11 @@ pub(crate) enum FormKind {
     SpaceAccent(SpaceId),
     SpaceRules(SpaceId),
     RenameTab(TabId),
+    AddDirectoryPath,
+    DirectoryTitle(String),
+    AddHostGlyph,
+    HostGlyphIcon(String),
+    HostGlyphColor(String),
     Setting(String),
 }
 
@@ -157,7 +163,14 @@ impl FormKind {
             | Self::SpaceIcon(id)
             | Self::SpaceAccent(id)
             | Self::SpaceRules(id) => Some(EntityRef::Space(id)),
-            Self::CreateFolder | Self::CreateSpace | Self::Setting(_) => None,
+            Self::CreateFolder
+            | Self::CreateSpace
+            | Self::AddDirectoryPath
+            | Self::DirectoryTitle(_)
+            | Self::AddHostGlyph
+            | Self::HostGlyphIcon(_)
+            | Self::HostGlyphColor(_)
+            | Self::Setting(_) => None,
         }
     }
 

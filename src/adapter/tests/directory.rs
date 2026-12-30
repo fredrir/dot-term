@@ -10,7 +10,7 @@ fn tab(id: u64) -> Tab {
 }
 
 fn listing(window: u64, id: u64, place: &str) -> ForeignTab {
-    ForeignTab::new(window, &tab(id), None, place)
+    ForeignTab::new(window, &tab(id), None, &BTreeMap::new(), place)
 }
 
 fn places(tabs: &[ForeignTab]) -> Vec<(u64, &str)> {

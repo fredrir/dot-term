@@ -11,15 +11,15 @@ impl Adapter {
         self.published = Some(revision);
         let model = self.app.model();
         let home = model.home.as_deref();
+        let titles = &model.settings.directory_titles;
         let window = self.window_id as u64;
         let tabs = model
             .spaces
             .iter()
             .flat_map(|space| {
-                model
-                    .space_tabs(&space.id)
-                    .into_iter()
-                    .map(move |id| ui::ForeignTab::new(window, &model.tabs[&id], home, &space.name))
+                model.space_tabs(&space.id).into_iter().map(move |id| {
+                    ui::ForeignTab::new(window, &model.tabs[&id], home, titles, &space.name)
+                })
             })
             .collect();
         directory::publish(self.window_id, tabs);
@@ -37,6 +37,7 @@ impl Adapter {
             return self.app.set_foreign_tabs(tabs);
         };
         let home = self.app.model().home.clone();
+        let titles = self.app.model().settings.directory_titles.clone();
         for id in mux.iter_windows() {
             if id == self.window_id || shown(id) {
                 continue;
@@ -58,12 +59,32 @@ impl Adapter {
                 let Some(pane) = tab.get_active_pane() else {
                     continue;
                 };
-                let cwd = pane
-                    .get_current_working_dir(mux::pane::CachePolicy::AllowStale)
+                let cwd_url = pane.get_current_working_dir(mux::pane::CachePolicy::AllowStale);
+                let cwd = cwd_url
+                    .as_ref()
                     .map(|url| url.path().to_string())
                     .unwrap_or_default();
                 let location =
                     location::Location::of(&pane, &cwd, &self.local_host, &mut self.repos);
+                let location_host = location.host;
+                let domain = mux
+                    .get_domain(pane.domain_id())
+                    .map(|d| d.domain_name().to_string())
+                    .unwrap_or_default();
+                let host = pane
+                    .copy_user_vars()
+                    .get("hostname")
+                    .filter(|name| !name.is_empty())
+                    .cloned()
+                    .or_else(|| (!location_host.is_empty()).then_some(location_host))
+                    .or_else(|| {
+                        cwd_url
+                            .as_ref()
+                            .and_then(|url| url.host_str())
+                            .filter(|name| !name.is_empty())
+                            .map(str::to_string)
+                    })
+                    .unwrap_or_default();
                 let tab = core::Tab {
                     id: tab.tab_id() as u64,
                     title: Some(tab.get_title())
@@ -73,6 +94,8 @@ impl Adapter {
                     home: location.home,
                     remote: location.remote,
                     os: location.os,
+                    host,
+                    domain,
                     cwd,
                     ..Default::default()
                 };
@@ -80,6 +103,7 @@ impl Adapter {
                     id as u64,
                     &tab,
                     home.as_deref(),
+                    &titles,
                     &place,
                 ));
             }

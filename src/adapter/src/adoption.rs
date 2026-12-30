@@ -19,12 +19,23 @@ pub fn find(endpoint: WindowEndpoint, search: u64) {
     .detach();
 }
 
-pub fn entries(panes: Vec<codec::AdoptablePane>, home: Option<&str>) -> Vec<ui::AdoptablePane> {
-    panes.into_iter().map(|found| entry(found, home)).collect()
+pub fn entries(
+    panes: Vec<codec::AdoptablePane>,
+    home: Option<&str>,
+    titles: &std::collections::BTreeMap<String, String>,
+) -> Vec<ui::AdoptablePane> {
+    panes
+        .into_iter()
+        .map(|found| entry(found, home, titles))
+        .collect()
 }
 
 /// The owner's location labels the pane like a tab of this window.
-fn entry(found: codec::AdoptablePane, home: Option<&str>) -> ui::AdoptablePane {
+fn entry(
+    found: codec::AdoptablePane,
+    home: Option<&str>,
+    titles: &std::collections::BTreeMap<String, String>,
+) -> ui::AdoptablePane {
     let location = found.location.unwrap_or_default();
     let place = location
         .hostname
@@ -48,10 +59,19 @@ fn entry(found: codec::AdoptablePane, home: Option<&str>) -> ui::AdoptablePane {
         home: (!location.home.is_empty()).then_some(location.home),
         repo_root: location.repo_root,
         os: location.os,
+        host: location.hostname,
+        domain: found.domain.clone(),
         remote: true,
         ..Default::default()
     };
-    ui::AdoptablePane::new(found.domain, found.entry.pane_id as u64, &tab, home, place)
+    ui::AdoptablePane::new(
+        found.domain,
+        found.entry.pane_id as u64,
+        &tab,
+        home,
+        titles,
+        place,
+    )
 }
 
 /// Shows the adopted pane's new tab in `mux_window`.

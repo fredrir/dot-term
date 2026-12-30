@@ -195,7 +195,7 @@ pub(crate) fn palette(cx: &mut Canvas, area: Rect, menu: &mut Menu) -> Rect {
             ..Row::new(
                 ElementId::Menu(item.id.clone()),
                 rect,
-                item.icon,
+                &item.icon,
                 if boxed {
                     Content::Custom(&mut paint_keys)
                 } else {

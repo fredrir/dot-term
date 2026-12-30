@@ -1,4 +1,7 @@
-use crate::padding::{Dimension, WindowPadding};
+use crate::{
+    hosts::HostGlyph,
+    padding::{Dimension, WindowPadding},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -76,6 +79,8 @@ pub struct Settings {
     pub tab_glyphs: bool,
     pub glyph_size: f64,
     pub tab_title: TabTitle,
+    #[serde(default, deserialize_with = "crate::directories::deserialize")]
+    pub directory_titles: BTreeMap<String, String>,
     pub confirm_close: bool,
     pub keyboard_shortcuts: bool,
     #[serde(deserialize_with = "crate::keybinds::deserialize")]
@@ -91,6 +96,8 @@ pub struct Settings {
     pub local_glyph_color: Option<String>,
     #[serde(deserialize_with = "crate::distros::deserialize")]
     pub distro_colors: BTreeMap<String, String>,
+    #[serde(default, deserialize_with = "crate::hosts::deserialize")]
+    pub host_glyphs: BTreeMap<String, HostGlyph>,
     pub default_domain: Option<String>,
     pub menus: Vec<MenuEntry>,
 }
@@ -141,6 +148,7 @@ impl Default for Settings {
             tab_glyphs: true,
             glyph_size: 0.8,
             tab_title: TabTitle::Directory,
+            directory_titles: BTreeMap::new(),
             confirm_close: true,
             keyboard_shortcuts: true,
             keybinds: BTreeMap::new(),
@@ -154,6 +162,7 @@ impl Default for Settings {
             selected_foreground: None,
             local_glyph_color: None,
             distro_colors: crate::distros::defaults(),
+            host_glyphs: BTreeMap::new(),
             default_domain: None,
             menus: Vec::new(),
         }
@@ -186,6 +195,10 @@ pub enum SettingKind {
     Dimension,
     /// Hex colors keyed by OS ID.
     Colors,
+    /// Custom icon and/or color keyed by hostname.
+    HostGlyphs,
+    /// Custom persisted tab titles keyed by directory path.
+    DirectoryTitles,
     Choice(&'static [&'static str]),
     List,
     Keybinds,
@@ -424,6 +437,13 @@ pub const DESCRIPTORS: &[SettingDescriptor] = &[
         description: "Title source; renaming a tab overrides it",
     },
     SettingDescriptor {
+        key: "directory_titles",
+        label: "Directory titles",
+        group: "appearance",
+        kind: SettingKind::DirectoryTitles,
+        description: "Persisted tab titles by directory path (`~/...` or `host:~/...`)",
+    },
+    SettingDescriptor {
         key: "confirm_close",
         label: "Confirm close",
         group: "behavior",
@@ -501,6 +521,13 @@ pub const DESCRIPTORS: &[SettingDescriptor] = &[
         description: "Remote glyph colors by os-release ID, `remote` when unknown",
     },
     SettingDescriptor {
+        key: "host_glyphs",
+        label: "Host glyphs",
+        group: "theme",
+        kind: SettingKind::HostGlyphs,
+        description: "Custom icon and color by hostname, overriding the OS glyph",
+    },
+    SettingDescriptor {
         key: "keyboard_shortcuts",
         label: "Keyboard shortcuts",
         group: "behavior",
@@ -539,6 +566,8 @@ pub fn validate_value(key: &str, value: &Value) -> Result<(), String> {
     let valid = match d.kind {
         SettingKind::Keybinds => return crate::keybinds::validate(&crate::keybinds::parse(value)?),
         SettingKind::Colors => return crate::distros::validate(value),
+        SettingKind::HostGlyphs => return crate::hosts::validate(value),
+        SettingKind::DirectoryTitles => return crate::directories::validate(value),
         SettingKind::Bool => value.is_boolean(),
         SettingKind::Number { min, max } => value
             .as_u64()

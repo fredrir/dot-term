@@ -66,6 +66,8 @@ shortcuts! {
     ("previous_tab", "Previous tab", "appearance", "Activate the previous visible tab",
         &["Ctrl+Shift+Tab"], &["Ctrl+Shift+Tab"]),
     ("rename_tab", "Rename tab", "appearance", "Rename the current tab", &[], &[]),
+    ("set_directory_title", "Set directory title", "appearance", "Set a persisted title for the current tab's directory", &[], &[]),
+    ("edit_host_glyph", "Edit host glyph", "appearance", "Set a custom icon or color for the current tab's host", &[], &[]),
     ("pin_tab", "Pin / unpin tab", "appearance", "Toggle pinning the current tab", &[], &[]),
     ("move_tab_top", "Move tab to top", "appearance", "Move the current tab to the top", &[], &[]),
     ("move_tab_bottom", "Move tab to bottom", "appearance", "Move the current tab to the bottom", &[], &[]),

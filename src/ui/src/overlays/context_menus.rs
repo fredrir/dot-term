@@ -3,7 +3,7 @@ use crate::actions::{Action, reset_settings};
 use crate::element::ElementId;
 use crate::events::EditorSlot;
 use crate::input::Key;
-use crate::overlays::MenuItem;
+use crate::overlays::{FormKind, MenuItem};
 use crate::settings::{SettingTarget, managed_in_lua};
 use dot_term_core::{Intent, Model, RailMode, TabId, settings};
 
@@ -86,24 +86,41 @@ impl SidebarUi {
                     self.menu(&space.name, space_actions(model, &id));
                 }
             }
-            ElementId::Setting(key) => {
-                let title = SettingTarget::of(&key)
-                    .descriptor()
-                    .map_or(key.as_str(), |field| field.label)
-                    .to_owned();
-                let mut items = vec![
-                    MenuItem::new("edit", "Edit", Action::EditSetting(key.clone())),
-                    MenuItem::new(
-                        "reset",
-                        "Reset to default",
-                        Action::ResetSetting(key.clone()),
-                    ),
-                ];
-                for item in &mut items {
-                    item.enabled = !managed_in_lua(model, &key);
+            ElementId::Setting(key) => match SettingTarget::of(&key) {
+                SettingTarget::HostGlyph(host) => self.open_host_glyph_menu(model, host.into()),
+                SettingTarget::HostGlyphAdd => {
+                    self.open_form("Host name", FormKind::AddHostGlyph, "");
                 }
-                self.push_menu(title, items);
-            }
+                SettingTarget::DirectoryTitle(path) => {
+                    let owned = managed_in_lua(model, &key);
+                    let items = vec![
+                        MenuItem::new("edit", "Edit", Action::EditDirectoryTitle(path.into()))
+                            .enabled(!owned),
+                        MenuItem::new("remove", "Remove", Action::ResetSetting(key.clone()))
+                            .enabled(!owned),
+                    ];
+                    self.push_menu(path, items);
+                }
+                SettingTarget::DirectoryTitleAdd => self.open_add_directory_title_form(model),
+                target => {
+                    let title = target
+                        .descriptor()
+                        .map_or(key.as_str(), |field| field.label)
+                        .to_owned();
+                    let mut items = vec![
+                        MenuItem::new("edit", "Edit", Action::EditSetting(key.clone())),
+                        MenuItem::new(
+                            "reset",
+                            "Reset to default",
+                            Action::ResetSetting(key.clone()),
+                        ),
+                    ];
+                    for item in &mut items {
+                        item.enabled = !managed_in_lua(model, &key);
+                    }
+                    self.push_menu(title, items);
+                }
+            },
             ElementId::SettingsTab | ElementId::CloseSettingsTab => self.menu(
                 "Settings",
                 vec![MenuItem::new("close", "Close", Action::CloseSettings)],
@@ -128,6 +145,10 @@ pub(crate) fn tab_actions(model: &Model, id: TabId) -> Vec<MenuItem> {
         tabs.iter()
             .any(|other| *other != id && model.tabs.get(other).is_some_and(|tab| !tab.pinned))
     };
+    let host =
+        dot_term_core::hosts::lookup_entry(&model.settings.host_glyphs, &tab.host, &tab.domain)
+            .map(|(matched, _)| matched.to_owned())
+            .or_else(|| dot_term_core::hosts::target_host(&tab.host, &tab.domain));
     let mut items = vec![
         MenuItem::new("rename", "Rename", Action::RenameTab(id)).binding("rename_tab"),
         MenuItem::new(
@@ -173,7 +194,8 @@ pub(crate) fn tab_actions(model: &Model, id: TabId) -> Vec<MenuItem> {
                 action: Box::new(Action::Domain(Intent::CloseBelow(id))),
             },
         )
-        .binding("close_tabs_below"),
+        .binding("close_tabs_below")
+        .enabled(closable(below)),
         MenuItem::new(
             "close-others",
             "Close other tabs",
@@ -182,10 +204,27 @@ pub(crate) fn tab_actions(model: &Model, id: TabId) -> Vec<MenuItem> {
                 action: Box::new(Action::Domain(Intent::CloseOthers(id))),
             },
         )
-        .binding("close_other_tabs"),
+        .binding("close_other_tabs")
+        .enabled(closable(visible)),
+        MenuItem::new(
+            "directory-title",
+            if host.is_some() {
+                "Directory title ›"
+            } else {
+                "Directory title"
+            },
+            Action::DirectoryTitleMenu(id),
+        )
+        .binding("set_directory_title")
+        .enabled(!tab.cwd.is_empty()),
+        MenuItem::new(
+            "host-glyph",
+            "Host glyph ›",
+            Action::HostGlyphMenu(host.clone().unwrap_or_default()),
+        )
+        .binding("edit_host_glyph")
+        .enabled(host.is_some()),
     ];
-    items[8].enabled = closable(below);
-    items[9].enabled = closable(visible);
     number_actions(&mut items);
     items
 }

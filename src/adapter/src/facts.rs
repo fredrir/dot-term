@@ -183,7 +183,9 @@ fn host_tab(
         .collect();
     let location = match host_tab.as_ref().and_then(|host| host.get_active_pane()) {
         Some(pane) => location::Location::of(&pane, &tab.cwd, local_host, repos),
-        None => location::Location::unanswered(false, String::new(), &tab.cwd, repos),
+        None => {
+            location::Location::unanswered(false, String::new(), String::new(), &tab.cwd, repos)
+        }
     };
     let panes = host_tab
         .map(|host| host.iter_panes_ignoring_zoom())
@@ -191,12 +193,30 @@ fn host_tab(
         .into_iter()
         .flatten()
         .map(|entry| {
-            let cwd = entry
+            let cwd_url = entry
                 .pane
-                .get_current_working_dir(mux::pane::CachePolicy::AllowStale)
+                .get_current_working_dir(mux::pane::CachePolicy::AllowStale);
+            let cwd = cwd_url
+                .as_ref()
                 .map(|url| url.path().to_string())
                 .unwrap_or_default();
             let location = location::Location::of(&entry.pane, &cwd, local_host, repos);
+            let location_host = location.host;
+            let host = entry
+                .pane
+                .copy_user_vars()
+                .get("hostname")
+                .filter(|name| !name.is_empty())
+                .cloned()
+                .or_else(|| (!location_host.is_empty()).then_some(location_host))
+                .or_else(|| {
+                    cwd_url
+                        .as_ref()
+                        .and_then(|url| url.host_str())
+                        .filter(|name| !name.is_empty())
+                        .map(str::to_string)
+                })
+                .unwrap_or_default();
             core::TabPane {
                 id: entry.pane.pane_id() as u64,
                 title: entry.pane.get_title(),
@@ -206,6 +226,7 @@ fn host_tab(
                 active: entry.is_active,
                 remote: location.remote,
                 os: location.os,
+                host,
                 left: entry.left.min(usize::from(u16::MAX)) as u16,
                 top: entry.top.min(usize::from(u16::MAX)) as u16,
                 width: entry.width.min(usize::from(u16::MAX)) as u16,
@@ -213,6 +234,14 @@ fn host_tab(
             }
         })
         .collect();
+    let location_host = location.host;
+    let host = tab
+        .user_vars
+        .get("hostname")
+        .filter(|name| !name.is_empty())
+        .cloned()
+        .or_else(|| (!location_host.is_empty()).then_some(location_host))
+        .unwrap_or(tab.host);
     core::HostTab {
         id: tab.id as u64,
         identities,
@@ -229,7 +258,7 @@ fn host_tab(
         bell: tab.bell,
         icon: tab.user_vars.get("icon").cloned().unwrap_or_default(),
         launch,
-        host: tab.user_vars.get("hostname").cloned().unwrap_or(tab.host),
+        host,
         user: tab.user_vars.get("username").cloned().unwrap_or(tab.user),
     }
 }

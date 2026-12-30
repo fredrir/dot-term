@@ -88,7 +88,7 @@ impl SidebarUi {
         let mut items = Vec::new();
         if let Some((chord, reason)) = &binding.rejected {
             let mut item = MenuItem::new("rejected", label(chord), Action::Close);
-            item.icon = icons::ALERT;
+            item.icon = icons::ALERT.into();
             item.icon_color = Some(danger);
             item.hint = reason.clone();
             item.enabled = false;
@@ -101,7 +101,7 @@ impl SidebarUi {
                 Action::ReplaceKeybind(index),
             );
             if binding.replacing == Some(index) {
-                item.icon = "●";
+                item.icon = "●".into();
                 item.icon_color = Some(accent);
             }
             item.remove = Some(Action::RemoveKeybind(binding.action.clone(), chord.clone()));
@@ -112,7 +112,7 @@ impl SidebarUi {
             "Reset to default",
             Action::ResetSetting(format!("shortcut.{}", binding.action)),
         );
-        reset.icon = icons::RESTORE;
+        reset.icon = icons::RESTORE.into();
         reset.enabled = chords != keybinds::defaults(&binding.action);
         items.push(reset);
         // A recorded chord is selected once the saved bindings list it.

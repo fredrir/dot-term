@@ -17,6 +17,7 @@ pub struct Theme {
     pub accent: Color,
     pub danger: Color,
     pub machines: BTreeMap<String, Color>,
+    pub host_glyphs: BTreeMap<String, (Option<String>, Option<Color>)>,
     pub hover_background: Option<Color>,
     pub tab_foreground: Option<Color>,
     pub selected_foreground: Option<Color>,
@@ -48,6 +49,7 @@ impl Default for Theme {
             accent: Color::Rgb(169, 199, 245),
             danger: Color::Rgb(250, 122, 134),
             machines: BTreeMap::new(),
+            host_glyphs: BTreeMap::new(),
             hover_background: None,
             tab_foreground: None,
             selected_foreground: None,
@@ -69,6 +71,19 @@ impl Theme {
             .distro_colors
             .iter()
             .filter_map(|(os, color)| Some((os.clone(), Self::parse_color(color)?)))
+            .collect();
+        self.host_glyphs = settings
+            .host_glyphs
+            .iter()
+            .map(|(host, glyph)| {
+                (
+                    host.clone(),
+                    (
+                        glyph.icon.clone(),
+                        glyph.color.as_deref().and_then(Self::parse_color),
+                    ),
+                )
+            })
             .collect();
         let optional = |value: &Option<String>| value.as_deref().and_then(Self::parse_color);
         self.hover_background = optional(&settings.hover_background);
@@ -125,6 +140,23 @@ impl Theme {
             return self.local_glyph;
         }
         icons::host_color(remote, os, &self.machines)
+    }
+
+    pub(crate) fn machine_glyph(
+        &self,
+        remote: bool,
+        os: &str,
+        host: &str,
+        domain: &str,
+    ) -> (&str, Option<Color>) {
+        let custom = dot_term_core::hosts::lookup(&self.host_glyphs, host, domain);
+        let icon = custom
+            .and_then(|(icon, _)| icon.as_deref())
+            .unwrap_or_else(|| icons::host(remote, os));
+        let color = custom
+            .and_then(|(_, color)| *color)
+            .or_else(|| self.host(remote, os));
+        (icon, color)
     }
 
     pub(crate) fn hovered(&self) -> Color {

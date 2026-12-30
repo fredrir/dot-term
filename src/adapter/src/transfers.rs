@@ -98,6 +98,7 @@ impl Transfers {
                 window_id as u64,
                 tab,
                 app.model().home.as_deref(),
+                &app.model().settings.directory_titles,
                 format!("{}  detached", tab.domain),
             ),
             tab: tab.clone(),
