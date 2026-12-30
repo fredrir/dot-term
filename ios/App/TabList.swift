@@ -155,7 +155,7 @@ private struct ActivityIcon: View {
                     .foregroundStyle(.tint)
                     .accessibilityLabel("Working")
             case .waiting:
-                Image(systemName: "sparkle").foregroundStyle(.orange).accessibilityLabel("Waiting")
+                Image(systemName: "questionmark.bubble.fill").foregroundStyle(.orange).accessibilityLabel("Waiting")
             case nil:
                 Image(systemName: "terminal").foregroundStyle(.secondary).accessibilityHidden(true)
             }

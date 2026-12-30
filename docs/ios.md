@@ -16,8 +16,6 @@ APPLE_TEAM_ID=TEAM just ios install "DEVICE"
 | Host key | Trusted on first connection; a changed key is refused |
 | Mux socket | `~/.local/share/wezterm/localmux.sock` |
 
-
-
 | Recipe | Value |
 | --- | --- |
 | `just ios install DEVICE` | Builds, signs and installs; registers the iPhone with the Apple team |
