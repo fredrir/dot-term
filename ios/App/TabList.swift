@@ -3,33 +3,12 @@ import SwiftUI
 struct TabList: View {
     @Environment(Sessions.self) private var sessions
     @State private var query = ""
+    @State private var isSearching = false
     @State private var isEditingHosts = false
 
     var body: some View {
         NavigationStack {
-            List {
-                ForEach(sessions.groups(matching: query), id: \.machine) { group in
-                    Section {
-                        ForEach(group.tabs) { tab in
-                            NavigationLink(value: tab) { TabRow(tab: tab) }
-                        }
-                    } header: {
-                        MachineHeader(name: group.machine, status: status(of: group.machine))
-                    } footer: {
-                        if case .failed(let reason) = status(of: group.machine) {
-                            Text(reason).foregroundStyle(.red)
-                        }
-                    }
-                }
-            }
-            .listStyle(.insetGrouped)
-            .navigationTitle("Tabs")
-            .navigationDestination(for: MuxTab.self) { TerminalScreen(tab: $0) }
-            .searchable(text: $query)
-            .toolbar {
-                Button("Hosts", systemImage: "desktopcomputer") { isEditingHosts = true }
-            }
-            .overlay {
+            Group {
                 if sessions.all.isEmpty {
                     ContentUnavailableView {
                         Label("No hosts", systemImage: "desktopcomputer")
@@ -37,9 +16,55 @@ struct TabList: View {
                         Button("Add host") { isEditingHosts = true }
                             .buttonStyle(.glassProminent)
                     }
+                } else if isSearching {
+                    tabList
+                        .searchable(text: $query, isPresented: $isSearching, prompt: "Search tabs")
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                } else {
+                    tabList
+                }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: MuxTab.self) { TerminalScreen(tab: $0) }
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        isEditingHosts = true
+                    } label: {
+                        ToolbarIcon("Hosts", systemImage: "desktopcomputer")
+                    }
+                    if !sessions.all.isEmpty {
+                        Button {
+                            isSearching = true
+                        } label: {
+                            ToolbarIcon("Search", systemImage: "magnifyingglass")
+                        }
+                    }
                 }
             }
             .sheet(isPresented: $isEditingHosts) { HostList() }
+        }
+    }
+
+    private var tabList: some View {
+        let groups = sessions.groups(matching: query).filter { query.isEmpty || !$0.tabs.isEmpty }
+        return List {
+            ForEach(groups, id: \.machine) { group in
+                Section {
+                    ForEach(group.tabs) { tab in
+                        NavigationLink(value: tab) { TabRow(tab: tab) }
+                    }
+                } header: {
+                    MachineHeader(
+                        name: group.machine, status: status(of: group.machine), isEmpty: group.tabs.isEmpty)
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
+        .overlay {
+            if groups.isEmpty { ContentUnavailableView.search(text: query) }
         }
     }
 
@@ -48,17 +73,46 @@ struct TabList: View {
     }
 }
 
+struct ToolbarIcon: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+
+    init(_ title: LocalizedStringKey, systemImage: String) {
+        self.title = title
+        self.systemImage = systemImage
+    }
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 16, weight: .medium))
+            .imageScale(.medium)
+            .frame(width: 26, height: 36)
+            .accessibilityLabel(Text(title))
+    }
+}
+
 private struct MachineHeader: View {
     let name: String
     let status: HostSession.Status
+    let isEmpty: Bool
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text(name).font(.headline).foregroundStyle(.primary)
-            Spacer()
-            if status == .connecting { ProgressView().controlSize(.small) }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(name).font(.headline).foregroundStyle(Color.primary)
+                Spacer()
+                if status == .connecting {
+                    ProgressView().controlSize(.small)
+                } else if status == .online && isEmpty {
+                    Text("No tabs").font(.footnote)
+                }
+            }
+            if case .failed(let reason) = status {
+                Text(reason).font(.footnote).foregroundStyle(.red)
+            }
         }
         .textCase(nil)
+        .listRowInsets(.horizontal, 0)
     }
 }
 
@@ -71,12 +125,16 @@ private struct TabRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(tab.title).font(.body.weight(.medium)).lineLimit(2)
                 if let directory = tab.directory {
-                    Text(directory).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Text(directory)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                 }
                 if let preview = tab.preview {
                     Text(preview)
                         .font(.caption.monospaced())
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             }

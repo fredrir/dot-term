@@ -29,9 +29,11 @@ final class TerminalView: UIScrollView, UIKeyInput {
         self.session = session
         self.pane = pane
         super.init(frame: .zero)
+        overrideUserInterfaceStyle = .dark
         backgroundColor = .black
         delegate = self
         alwaysBounceVertical = true
+        keyboardDismissMode = .interactive
         contentInset = UIEdgeInsets(top: 4, left: 0, bottom: 8, right: 0)
         addSubview(canvas)
         for handle in [handles.start, handles.end] {
@@ -231,8 +233,30 @@ final class TerminalView: UIScrollView, UIKeyInput {
 
     // MARK: Typing
 
+    var onKeyboardDismissed: (() -> Void)?
+    var showsKeys = false {
+        didSet {
+            guard showsKeys != oldValue else { return }
+            if !showsKeys { keyBar.reset() }
+            if isFirstResponder {
+                reloadInputViews()
+            } else if showsKeys {
+                becomeFirstResponder()
+            }
+        }
+    }
+
     override var canBecomeFirstResponder: Bool { true }
-    override var inputAccessoryView: UIView? { keyBar }
+    override var inputAccessoryView: UIView? { showsKeys ? keyBar : nil }
+
+    @discardableResult
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        keyBar.reset()
+        if showsKeys { onKeyboardDismissed?() }
+        return true
+    }
+
     var hasText: Bool { true }
     var autocorrectionType: UITextAutocorrectionType { get { .no } set {} }
     var autocapitalizationType: UITextAutocapitalizationType { get { .none } set {} }

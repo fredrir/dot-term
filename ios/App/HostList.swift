@@ -23,7 +23,7 @@ struct HostList: View {
                 Section {
                     Button(action: copyKey) {
                         Label(
-                            hasCopied ? "Copied" : "Copy authorized_keys line",
+                            hasCopied ? "Copied" : "Copy SSH Key",
                             systemImage: hasCopied ? "checkmark" : "key")
                     }
                 } footer: {

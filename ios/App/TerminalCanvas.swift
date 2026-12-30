@@ -11,6 +11,8 @@ struct Metrics {
     let icons: CTFont
     let cell: CGSize
     let ascent: CGFloat
+    private let boxBounds: CGRect
+    private let blockBounds: CGRect
 
     init(size: CGFloat) {
         func font(_ weight: UIFont.Weight, italic: Bool) -> CTFont {
@@ -32,6 +34,25 @@ struct Metrics {
         CTFontGetGlyphsForCharacters(regular, &character, &glyph, 1)
         let width = CTFontGetAdvancesForGlyphs(regular, .horizontal, &glyph, nil, 1)
         cell = CGSize(width: width, height: ceil(ascent + CTFontGetDescent(regular)) + 2)
+
+        // Measure a full-height glyph in each family so corners and partial blocks
+        // use the same scale and baseline as their neighbors.
+        func bounds(_ text: String, in font: CTFont) -> CGRect {
+            let string = NSAttributedString(string: text, attributes: [.font: font])
+            let line = CTLineCreateWithAttributedString(string)
+            return CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        }
+        boxBounds = bounds("┼", in: regular)
+        blockBounds = bounds("█", in: regular)
+    }
+
+    func gridBounds(for run: Run) -> CGRect? {
+        guard run.width == 1, let scalar = run.text.unicodeScalars.first else { return nil }
+        return switch scalar.value {
+        case 0x2500...0x257F: boxBounds
+        case 0x2580...0x259F: blockBounds
+        default: nil
+        }
     }
 
     func font(for run: Run) -> CTFont {
@@ -108,9 +129,23 @@ final class TerminalCanvas: UIView {
             attributes: [.font: metrics.font(for: run), .foregroundColor: color, .ligature: 0])
         let line = CTLineCreateWithAttributedString(text)
         context.saveGState()
-        context.translateBy(x: frame.minX, y: frame.minY + 1 + metrics.ascent)
-        let width = CTLineGetTypographicBounds(line, nil, nil, nil)
-        if isSymbol, width > frame.width { context.scaleBy(x: frame.width / width, y: frame.width / width) }
+        if let bounds = metrics.gridBounds(for: run), !bounds.isEmpty {
+            // Clip the antialiased edges at shared pixel boundaries to avoid hairline gaps.
+            let scale = contentScaleFactor
+            func snap(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }
+            let cell = CGRect(
+                x: snap(frame.minX), y: snap(frame.minY),
+                width: snap(frame.maxX) - snap(frame.minX), height: frame.height)
+            let ink = cell.insetBy(dx: -1 / scale, dy: -1 / scale)
+            context.clip(to: cell)
+            context.translateBy(x: cell.midX, y: cell.midY)
+            context.scaleBy(x: max(1, ink.width / bounds.width), y: ink.height / bounds.height)
+            context.translateBy(x: -bounds.midX, y: bounds.midY)
+        } else {
+            context.translateBy(x: frame.minX, y: frame.minY + 1 + metrics.ascent)
+            let width = CTLineGetTypographicBounds(line, nil, nil, nil)
+            if isSymbol, width > frame.width { context.scaleBy(x: frame.width / width, y: frame.width / width) }
+        }
         context.textPosition = .zero
         CTLineDraw(line, context)
         context.restoreGState()

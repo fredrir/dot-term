@@ -11,8 +11,12 @@ final class KeyBar: UIInputView {
     private var repeating: Task<Void, Never>?
 
     init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 52), inputViewStyle: .keyboard)
+        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 44), inputViewStyle: .keyboard)
+        overrideUserInterfaceStyle = .dark
+        backgroundColor = .black
         allowsSelfSizing = true
+        control.changesSelectionAsPrimaryAction = true
+        option.changesSelectionAsPrimaryAction = true
         let keys = UIStackView(arrangedSubviews: [
             key("esc", label: "Escape", .escape), key("tab", label: "Tab", .tab), control, option,
             key(symbol: "arrow.left", label: "Left", .left), key(symbol: "arrow.down", label: "Down", .down),
@@ -22,33 +26,26 @@ final class KeyBar: UIInputView {
                 self?.onDismiss?()
             },
         ])
-        keys.spacing = 6
-        for latch in [control, option] {
-            latch.addAction(UIAction { _ in latch.isSelected.toggle() }, for: .touchUpInside)
-        }
-        let scroll = UIScrollView()
-        scroll.showsHorizontalScrollIndicator = false
-        for (child, parent) in [(scroll, self), (keys, scroll)] as [(UIView, UIView)] {
-            child.translatesAutoresizingMaskIntoConstraints = false
-            parent.addSubview(child)
-        }
-        let content = scroll.contentLayoutGuide
+        keys.distribution = .fillEqually
+        keys.spacing = 3
+        keys.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(keys)
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 52),
-            scroll.topAnchor.constraint(equalTo: topAnchor),
-            scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
-            scroll.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
-            keys.topAnchor.constraint(equalTo: content.topAnchor, constant: 4),
-            keys.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -4),
-            keys.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 8),
-            keys.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -8),
-            keys.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor, constant: -8),
+            heightAnchor.constraint(equalToConstant: 44),
+            keys.topAnchor.constraint(equalTo: topAnchor),
+            keys.bottomAnchor.constraint(equalTo: bottomAnchor),
+            keys.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 4),
+            keys.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -4),
         ])
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
+
+    func reset() {
+        repeating?.cancel()
+        _ = takeModifiers()
+    }
 
     /// The latched modifiers, which apply to one key.
     func takeModifiers() -> Modifiers {
@@ -60,18 +57,22 @@ final class KeyBar: UIInputView {
     }
 
     private static func button(_ title: String? = nil, symbol: String? = nil, label: String) -> UIButton {
-        var configuration = UIButton.Configuration.gray()
+        var configuration = UIButton.Configuration.filled()
         configuration.title = title
         configuration.image = symbol.flatMap { UIImage(systemName: $0) }
-        configuration.cornerStyle = .capsule
-        configuration.contentInsets = .init(top: 0, leading: 12, bottom: 0, trailing: 12)
-        configuration.preferredSymbolConfigurationForImage = .init(textStyle: .subheadline)
+        configuration.cornerStyle = .medium
+        configuration.contentInsets = .zero
+        configuration.background.backgroundInsets = .init(top: 4, leading: 0, bottom: 4, trailing: 0)
+        configuration.titleTextAttributesTransformer = .init { attributes in
+            var attributes = attributes
+            attributes.font = .systemFont(ofSize: 14, weight: .medium)
+            return attributes
+        }
+        configuration.preferredSymbolConfigurationForImage = .init(pointSize: 15)
         let button = UIButton(configuration: configuration)
         button.accessibilityLabel = label
-        button.tintColor = .label
-        button.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         button.configurationUpdateHandler = { button in
-            button.configuration?.baseBackgroundColor = button.isSelected ? .tintColor : .tertiarySystemFill
+            button.configuration?.baseBackgroundColor = button.isSelected ? .systemBlue : .tertiarySystemFill
             button.configuration?.baseForegroundColor = button.isSelected ? .white : .label
         }
         return button
