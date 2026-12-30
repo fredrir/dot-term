@@ -7,7 +7,7 @@ use crate::state::Role;
 #[derive(Debug, Parser)]
 #[command(
     name = "dot-term",
-    version,
+    version = env!("DOT_TERM_VERSION"),
     about = "Build, validate and manage WezTerm bundles"
 )]
 pub struct Cli {

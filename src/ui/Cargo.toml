@@ -1,6 +1,5 @@
 [package]
 name              = "dot-term-ui"
-version.workspace = true
 edition.workspace = true
 
 autotests = false

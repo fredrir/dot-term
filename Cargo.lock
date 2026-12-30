@@ -413,7 +413,7 @@ dependencies = [
 
 [[package]]
 name = "dot-term-app"
-version = "0.5.0"
+version = "0.0.0"
 dependencies = [
  "dot-term-core",
  "dot-term-store",
@@ -424,7 +424,7 @@ dependencies = [
 
 [[package]]
 name = "dot-term-bench"
-version = "0.5.0"
+version = "0.0.0"
 dependencies = [
  "divan",
  "dot-term-core",
@@ -435,7 +435,7 @@ dependencies = [
 
 [[package]]
 name = "dot-term-core"
-version = "0.5.0"
+version = "0.0.0"
 dependencies = [
  "schemars",
  "serde",
@@ -444,7 +444,7 @@ dependencies = [
 
 [[package]]
 name = "dot-term-store"
-version = "0.5.0"
+version = "0.0.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -453,7 +453,7 @@ dependencies = [
 
 [[package]]
 name = "dot-term-ui"
-version = "0.5.0"
+version = "0.0.0"
 dependencies = [
  "dot-term-core",
  "ratatui",
@@ -1526,7 +1526,7 @@ checksum = "06bdbd8cfc056b8d2e2e85f29b56a3bdbecb527cef81eb39e3e7b98af4652770"
 
 [[package]]
 name = "tools"
-version = "0.5.0"
+version = "0.0.0"
 dependencies = [
  "anyhow",
  "base16ct",

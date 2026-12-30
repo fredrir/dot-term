@@ -126,6 +126,7 @@ role = "mux"
 | `wezterm/overlay` | Project files copied into WezTerm at the same upstream paths |
 | `plugin` | Optional Lua configuration and generated contracts |
 | `tools/src` | Rust CLI, process runner, source/build state, packaging and updates |
+| `version.dotfile` | Single project version definition |
 | `tests/tools` | pytest tooling behavior through the compiled CLI |
 | `tests` | uv-managed pytest, production process boundaries and isolated scenarios |
 

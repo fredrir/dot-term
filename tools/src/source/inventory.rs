@@ -11,6 +11,7 @@ use crate::state::{self, BuildMetadata};
 pub const SOURCE_ITEMS: &[&str] = &[
     "Cargo.toml",
     "Cargo.lock",
+    "version.dotfile",
     "rust-toolchain",
     "rust-toolchain.toml",
     "pyproject.toml",
@@ -108,7 +109,13 @@ pub fn source_digest(root: &Path) -> Result<String> {
 pub fn is_compile_input(relative: &Path) -> bool {
     matches!(
         relative.to_str(),
-        Some("Cargo.toml" | "Cargo.lock" | "rust-toolchain" | "rust-toolchain.toml")
+        Some(
+            "Cargo.toml"
+                | "Cargo.lock"
+                | "version.dotfile"
+                | "rust-toolchain"
+                | "rust-toolchain.toml"
+        )
     ) || relative.starts_with(".cargo")
         || relative.starts_with("wezterm")
         || (relative.starts_with("src")
@@ -151,6 +158,7 @@ pub fn validation_digest(root: &Path) -> Result<String> {
                 Some(
                     "Cargo.toml"
                         | "Cargo.lock"
+                        | "version.dotfile"
                         | "rust-toolchain"
                         | "rust-toolchain.toml"
                         | "pyproject.toml"

@@ -1,6 +1,5 @@
 [package]
 name              = "dot-term-bench"
-version.workspace = true
 edition.workspace = true
 publish           = false
 

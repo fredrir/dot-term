@@ -29,7 +29,17 @@ core:
 
 # Generate the Xcode project.
 project:
-    xcodegen generate --quiet
+    #!/usr/bin/env bash
+    set -euo pipefail
+    version="$(
+        awk '
+            /^[[:space:]]*version[[:space:]]*\{/ { inside = 1; next }
+            inside && /^[[:space:]]*\}/ { exit }
+            inside && NF { gsub(/^[[:space:]]+|[[:space:]]+$/, ""); print; exit }
+        ' "{{source_directory()}}/../version.dotfile"
+    )"
+    test -n "$version"
+    DOT_TERM_VERSION="$version" xcodegen generate --quiet
 
 # Build and install on a paired iPhone, registering it with the team; needs APPLE_TEAM_ID.
 install device: stage core project
