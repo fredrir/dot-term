@@ -42,6 +42,8 @@ targets:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: Tabs
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UIAppFonts: [HackNerdFontMono-Regular.ttf]
         NSFaceIDUsageDescription: Unlock the SSH key

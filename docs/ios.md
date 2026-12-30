@@ -19,6 +19,7 @@ APPLE_TEAM_ID=TEAM just ios install "DEVICE"
 | Recipe | Value |
 | --- | --- |
 | `just ios install DEVICE` | Builds, signs and installs; registers the iPhone with the Apple team |
+| `just ios testflight` | Archives, signs and uploads to App Store Connect; needs an app record for `com.fredrir.dot-term` |
 | `just ios stage` | Copies `cache/worktree` to `ios/.build/wezterm` and applies `ios/patches` |
 | `just ios core` | Rust core, Swift bindings and XCFramework |
 | `just ios project` | `DotTerm.xcodeproj` |
