@@ -1,5 +1,8 @@
 tool := "cargo xtask"
 
+# iPhone app.
+mod ios
+
 _default:
     @just --list --unsorted
 

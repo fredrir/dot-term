@@ -1,0 +1,58 @@
+name: Vtabs
+options:
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "26.0"
+  minimumXcodeGenVersion: "2.45.4"
+  xcodeVersion: "27.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    DEVELOPMENT_TEAM: ${APPLE_TEAM_ID}
+    CODE_SIGN_STYLE: Automatic
+packages:
+  swift-nio:
+    url: https://github.com/apple/swift-nio
+    from: 2.106.1
+  swift-nio-ssh:
+    url: https://github.com/apple/swift-nio-ssh
+    from: 0.15.5
+  swift-nio-transport-services:
+    url: https://github.com/apple/swift-nio-transport-services
+    from: 1.28.1
+targets:
+  Vtabs:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+    dependencies:
+      - framework: .build/VtabsMobile.xcframework
+        embed: false
+      - package: swift-nio
+        product: NIOCore
+      - package: swift-nio-ssh
+        product: NIOSSH
+      - package: swift-nio-transport-services
+        product: NIOTransportServices
+      - sdk: SystemConfiguration.framework
+      - sdk: libz.tbd
+      - sdk: libiconv.tbd
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: Tabs
+        UILaunchScreen: {}
+        UIAppFonts: [HackNerdFontMono-Regular.ttf]
+        NSFaceIDUsageDescription: Unlock the SSH key
+        NSLocalNetworkUsageDescription: Connect to your computers
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.fredrir.vtabs
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1

@@ -1,0 +1,37 @@
+[package]
+name = "vtabs-mobile"
+version = "0.1.0"
+edition = "2024"
+publish = false
+autotests = false
+
+[lib]
+crate-type = ["lib", "staticlib"]
+
+[[bin]]
+name = "uniffi-bindgen-swift"
+path = "src/bin/uniffi-bindgen-swift.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+codec = { path = "../.build/wezterm/codec" }
+mux = { path = "../.build/wezterm/mux" }
+rangeset = { path = "../.build/wezterm/rangeset" }
+termwiz = { path = "../.build/wezterm/termwiz" }
+thiserror = "2"
+uniffi = "0.33.0"
+wezterm-ssh = { path = "../.build/wezterm/wezterm-ssh", features = ["vendored-openssl"] }
+wezterm-term = { path = "../.build/wezterm/term" }
+
+[workspace]
+
+[patch.crates-io]
+termios = { path = "vendor/termios" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"

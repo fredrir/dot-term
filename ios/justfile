@@ -1,0 +1,41 @@
+cache := env("WEZ_VTABS_CACHE", home_directory() / ".cache/wez-vtabs")
+staged := source_directory() / ".build/wezterm"
+export APPLE_TEAM_ID := env("APPLE_TEAM_ID", "")
+
+_default:
+    @just --justfile {{source_file()}} --list --unsorted
+
+# Copy the prepared WezTerm tree and apply the iOS patches.
+stage:
+    mkdir -p {{staged}}
+    rsync -a --delete --exclude /target --exclude .git {{cache}}/worktree/ {{staged}}/
+    for patch in {{source_directory()}}/patches/*.patch; do patch --silent -d {{staged}} -p1 < "$patch"; done
+
+# Build the Rust core for iPhone and simulator with its Swift bindings.
+core:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out="{{source_directory()}}/.build"
+    export IPHONEOS_DEPLOYMENT_TARGET=26.0
+    cd "{{source_directory()}}/core"
+    CARGO_TARGET_DIR="$out/target-ios" cargo build --release --lib --target aarch64-apple-ios --target aarch64-apple-ios-sim
+    device="$out/target-ios/aarch64-apple-ios/release/libvtabs_mobile.a"
+    simulator="$out/target-ios/aarch64-apple-ios-sim/release/libvtabs_mobile.a"
+    rm -rf "$out/bindings" "$out/VtabsMobile.xcframework"
+    bindgen() { CARGO_TARGET_DIR="$out/target" cargo run --quiet --features bindgen --bin uniffi-bindgen-swift -- "$device" "$@"; }
+    bindgen "$out/bindings/headers" --headers --modulemap --module-name vtabs_mobileFFI --modulemap-filename module.modulemap
+    bindgen "{{source_directory()}}/App/Generated" --swift-sources
+    xcodebuild -create-xcframework -library "$device" -headers "$out/bindings/headers" -library "$simulator" -headers "$out/bindings/headers" -output "$out/VtabsMobile.xcframework"
+
+# Generate the Xcode project.
+project:
+    xcodegen generate --quiet
+
+# Build and install on a paired iPhone, registering it with the team; needs APPLE_TEAM_ID.
+install device: stage core project
+    xcodebuild -quiet -project Vtabs.xcodeproj -scheme Vtabs -configuration Release -destination "platform=iOS,name={{device}}" -derivedDataPath .build/xcode -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
+    xcrun devicectl device install app --device "{{device}}" .build/xcode/Build/Products/Release-iphoneos/Vtabs.app
+
+# Test the Rust core.
+test:
+    cd core && CARGO_TARGET_DIR="{{source_directory()}}/.build/target" cargo test

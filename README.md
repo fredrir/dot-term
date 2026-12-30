@@ -11,3 +11,7 @@ just deploy
 ## Configuration
 
 See [configuration.md](docs/configuration.md) for configuration options.
+
+## iPhone
+
+See [ios.md](docs/ios.md).
