@@ -247,9 +247,11 @@ fn install_entry(root: &Path, bundle: &Path) -> Result<()> {
             let contents = root.join("dot-term.app/Contents");
             fs::create_dir_all(contents.join("Resources"))?;
             atomic_text(&contents.join("MacOS/launch"), &script, true)?;
-            let icon = bundle.join("DotTerm.app/Contents/Resources/terminal.icns");
-            if icon.is_file() {
-                fs::copy(icon, contents.join("Resources/terminal.icns"))?;
+            for name in ["terminal.icns", "Assets.car"] {
+                let icon = bundle.join("DotTerm.app/Contents/Resources").join(name);
+                if icon.is_file() {
+                    fs::copy(icon, contents.join("Resources").join(name))?;
+                }
             }
             let mut info = plist::Dictionary::new();
             for (key, value) in [
@@ -260,6 +262,7 @@ fn install_entry(root: &Path, bundle: &Path) -> Result<()> {
                 ("CFBundlePackageType", "APPL"),
                 ("CFBundleVersion", "1"),
                 ("CFBundleIconFile", "terminal.icns"),
+                ("CFBundleIconName", "terminal"),
             ] {
                 info.insert(key.into(), plist::Value::String(value.into()));
             }

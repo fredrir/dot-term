@@ -17,6 +17,7 @@ use crate::state::{self, BuildMetadata, Context, Role};
 const MANIFEST: &str = "checksums.json";
 
 const ICON_ICNS: &[u8] = include_bytes!("../assets/terminal.icns");
+const ICON_CAR: &[u8] = include_bytes!("../assets/terminal.car");
 const ICON_ICO: &[u8] = include_bytes!("../assets/terminal.ico");
 const ICON_PNG: &[u8] = include_bytes!("../assets/terminal.png");
 const DEV_ICNS: &[u8] = include_bytes!("../assets/terminal-dev.icns");
@@ -446,6 +447,7 @@ fn package_from(
             app.join("Contents/Resources/terminal.icns"),
             if is_dev { DEV_ICNS } else { ICON_ICNS },
         );
+        let _ = fs::write(app.join("Contents/Resources/Assets.car"), ICON_CAR);
         app.join("Contents/Resources")
     } else {
         bundle.join("share")

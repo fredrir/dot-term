@@ -84,6 +84,7 @@ def test_package_assembles_platform_runtime_assets_tool_and_reproducible_source(
         assert plist["CFBundleName"] == "DotTerm"
         assert plist["CFBundleDisplayName"] == "DotTerm"
         assert (resources / "terminal.icns").read_bytes().startswith(b"icns")
+        assert (resources / "Assets.car").read_bytes().startswith(b"BOMStore")
         calls = [
             json.loads(line)
             for line in (recording_cargo.parent / "codesign.jsonl").read_text().splitlines()

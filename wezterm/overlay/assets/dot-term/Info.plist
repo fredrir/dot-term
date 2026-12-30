@@ -24,6 +24,8 @@
 	<string>1</string>
 	<key>CFBundleIconFile</key>
 	<string>terminal.icns</string>
+	<key>CFBundleIconName</key>
+	<string>terminal</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>NSHighResolutionCapable</key>

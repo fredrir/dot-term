@@ -1,0 +1,42 @@
+{
+  "fill" : {
+    "solid" : "extended-srgb:0.94510,0.92157,0.87059,1.00000"
+  },
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "fill-specializations" : [
+            {
+              "value" : {
+                "solid" : "extended-srgb:0.07843,0.07843,0.07451,1.00000"
+              }
+            },
+            {
+              "appearance" : "dark",
+              "idiom" : "macOS",
+              "value" : {
+                "solid" : "extended-srgb:0.10588,0.21569,0.94902,1.00000"
+              }
+            }
+          ],
+          "image-name" : "lines.svg",
+          "name" : "lines"
+        },
+        {
+          "image-name" : "dot.svg",
+          "name" : "dot"
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : [
+      "macOS"
+    ]
+  }
+}
