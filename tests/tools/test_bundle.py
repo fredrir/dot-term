@@ -2,6 +2,7 @@
 
 import json
 import os
+import plistlib
 import sys
 from pathlib import Path
 
@@ -63,7 +64,7 @@ def test_package_assembles_platform_runtime_assets_tool_and_reproducible_source(
     for name in names:
         assert (binaries / executable_name(name)).is_file()
     resources = (
-        bundle / "WezTerm.app/Contents/Resources" if sys.platform == "darwin" else bundle / "share"
+        bundle / "DotTerm.app/Contents/Resources" if sys.platform == "darwin" else bundle / "share"
     )
     marker_dir = resources if sys.platform == "darwin" else binaries
     marker = json.loads((marker_dir / "bundle.json").read_text())
@@ -79,13 +80,17 @@ def test_package_assembles_platform_runtime_assets_tool_and_reproducible_source(
     if sys.platform == "darwin":
         assert (resources / "wezterm.sh").is_file()
         assert (resources / "shell-completion/bash").is_file()
+        plist = plistlib.loads((bundle / "DotTerm.app/Contents/Info.plist").read_bytes())
+        assert plist["CFBundleName"] == "DotTerm"
+        assert plist["CFBundleDisplayName"] == "DotTerm"
+        assert (resources / "terminal.icns").read_bytes().startswith(b"icns")
         calls = [
             json.loads(line)
             for line in (recording_cargo.parent / "codesign.jsonl").read_text().splitlines()
         ]
         signed = [call for call in calls if "--sign" in call]
         app = Path(calls[-1][-1])
-        assert app.name == "WezTerm.app"
+        assert app.name == "DotTerm.app"
         assert [Path(call[-1]).relative_to(app) for call in signed] == [
             *(Path("Contents/MacOS") / name for name in sorted(names) if name != "wezterm-gui"),
             Path("."),
@@ -96,4 +101,6 @@ def test_package_assembles_platform_runtime_assets_tool_and_reproducible_source(
         assert (bundle / "etc/profile.d/wezterm.sh").is_file()
         assert (bundle / "share/bash-completion/completions/wezterm").is_file()
         assert (bundle / "share/zsh/site-functions/_wezterm").is_file()
+        assert "Name=DotTerm\n" in (resources / "wezterm.desktop").read_text()
+        assert (resources / "icons/terminal.png").read_bytes().startswith(b"\x89PNG")
     tools_sandbox.run("verify", "--bundle", bundle)

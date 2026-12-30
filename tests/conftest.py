@@ -70,7 +70,7 @@ def isolated_env(tmp_path: Path) -> dict[str, str]:
     environment.update(
         DOT_TERM_CACHE=str(root / "dot-term-cache"),
         DOT_TERM_INSTALL=str(root / "dot-term-install"),
-        DOT_TERM_APP=str(root / "Applications/WezTerm.app"),
+        DOT_TERM_APP=str(root / "Applications/DotTerm.app"),
         DOT_TERM_BIN=str(root / "bin"),
         PYTHONUTF8="1",
     )

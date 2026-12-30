@@ -83,8 +83,8 @@ return config
 | Pinned order | Pinned tabs and folders precede New Tab; ordinary tabs follow |
 | Space assignment | Drop a tab on a bottom space control or use Move to space |
 | Folder persistence | Catalog, names and collapse state persist; surviving mux tabs restore folder membership after GUI restart, as described in [Boundaries](limitations.md) |
-| Tab title | `tab_title`: directory, process, pane title or process and directory; double-click renames in place, Enter saves, Escape cancels, an empty title restores the source |
-| Tab icon | Active pane's machine, `󰒋` when splits span machines; each split then reads `GLYPH/name`; `tab_glyphs = false` hides them |
+| Tab title | `tab_title`: directory, process, pane title or process and directory; `directory_titles` persists titles by directory (`~/...` or `host:~/...`, matching subdirectories by specificity); double-click renames a single tab in place, Enter saves, Escape cancels, an empty title restores the source |
+| Tab icon | Active pane's machine (`host_glyphs` overrides icon and/or color per host), `󰒋` when splits span machines; each split then reads `GLYPH/name`; `tab_glyphs = false` hides them |
 | Tab index | Replaces the row's icon while hovered, for `Cmd+1`-`Cmd+9` (`show_indexes`) |
 | Icons | Drawn from WezTerm's bundled symbols font, so their size does not depend on the terminal font's Nerd Font variant; `glyph_size` scales them |
 | Splits | Mirrors the layout in one row: side-by-side panes as columns, top/bottom panes as its two lines; click focuses a pane |
@@ -302,6 +302,8 @@ dot_term.apply_to_config(config, {
 | `{ NewTabInFolder = folder_id }` | Spawn a tab inside a folder |
 | `{ DeleteFolder = folder_id }` | Ungroup tabs without closing them |
 | `{ SetSetting = { key = 'width', value = 300 } }` | Write a setting to `settings_file` |
+| `{ SetHostGlyph = { host = 'darkie', icon = '󰚀', color = '#89b4fa' } }` | Persist a custom glyph and/or color for one host; omit both to reset |
+| `{ SetDirectoryTitle = { path = '~/hello', title = 'Wassup' } }` | Persist a tab title for a directory (`~/...` or `host:~/...`); empty clears it |
 | `{ SetRail = 'hidden' }` | Change rail mode for this session |
 
 
@@ -372,11 +374,20 @@ Use [development.md](development.md) for installation, build/update commands and
 | Renames | Custom title from the context menu or a Lua hook replaces the `tab_title` source |
 | Metadata | Session domain on a second line; `show_metadata` |
 | Icons | Active foreground color; subtle centered hover surface |
-| Remote | OS glyph in its own color (`distro_colors`); the local terminal glyph keeps the row color unless `local_glyph_color` is set |
+| Remote | OS glyph in its own color (`distro_colors`), overridden per hostname by `host_glyphs` (`{ icon?, color? }`); the local terminal glyph keeps the row color unless `local_glyph_color` or `host_glyphs` is set |
 | Clipboard | Cmd/Ctrl+A, C, X and V in editors, including macOS Edit menu equivalents; Ctrl+Shift too |
 
 ```lua
-settings = { distro_colors = { arch = '#a6e3a1', remote = '#ffffff' } }
+settings = {
+  distro_colors = { arch = '#a6e3a1', remote = '#ffffff' },
+  host_glyphs = {
+    darkie = { icon = '󰚀', color = '#89b4fa' },
+  },
+  directory_titles = {
+    ['~/hello'] = 'Wassup',
+    ['darkie:~/hello'] = 'Dark Wassup',
+  },
+}
 ```
 
 | OS ID | Default |

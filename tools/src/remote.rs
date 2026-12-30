@@ -324,7 +324,7 @@ fn install_prebuilt(ctx: &Context, request: &Request, prebuilt: &Path) -> Result
 fn install(ctx: &Context, host: &Host, target: &Target, prebuilt: bool) -> Result<i32> {
     let (tool, source) = match (&target.platform, prebuilt) {
         (_, true) => ("bin/dot-term", "--prebuilt"),
-        (Platform::Macos, false) => ("WezTerm.app/Contents/MacOS/dot-term", "--bundle"),
+        (Platform::Macos, false) => ("DotTerm.app/Contents/MacOS/dot-term", "--bundle"),
         (Platform::Linux(_), false) => ("bin/dot-term", "--bundle"),
     };
     // Code signing over SSH needs the login keychain unlocked in this session.

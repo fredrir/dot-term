@@ -157,7 +157,7 @@ cargo run --quiet --locked -p dot-term-core --features schema --bin gen-schema -
 | --- | --- |
 | `DOT_TERM_CACHE` | `$XDG_CACHE_HOME/dot-term`, `~/.cache/dot-term`, or `%LOCALAPPDATA%/dot-term` |
 | `DOT_TERM_INSTALL` | `$XDG_DATA_HOME/dot-term`, `~/.local/share/dot-term`, or `%LOCALAPPDATA%/dot-term` |
-| `DOT_TERM_APP` | `deploy --app`: `/Applications/WezTerm.app`, or the XDG `org.wezfurlong.wezterm.desktop` entry |
+| `DOT_TERM_APP` | `deploy --app`: `/Applications/DotTerm.app`, or the XDG `org.wezfurlong.wezterm.desktop` entry |
 | `DOT_TERM_BIN` | `deploy --bin`: `~/.local/bin` |
 | `cache/upstream` | Tool-owned upstream clone and Cargo target cache |
 | `cache/worktree` | Owned patched checkout; overlay and adapter files synchronize in place |
@@ -174,9 +174,9 @@ cargo run --quiet --locked -p dot-term-core --features schema --bin gen-schema -
 | `install/previous.json` | Previous active version for rollback |
 | `install/dot-term-launcher` | Stable dispatcher; versioned Rust tools own launch/update behavior |
 | MacOS launch entry | `install/dot-term.app` |
-| MacOS application | `just deploy` copies the active `WezTerm.app`; a replaced foreign app moves to `install/replaced` |
+| MacOS application | `just deploy` copies the active `DotTerm.app`; a replaced foreign app moves to `install/replaced` |
 | MacOS deploy links | `~/.local/bin` links to `wezterm{,-gui,-mux-server}`, `dot-term{,-store}` and `strip-ansi-escapes` |
-| MacOS deploy link target | Deployed `WezTerm.app/Contents/MacOS/NAME` |
+| MacOS deploy link target | Deployed `DotTerm.app/Contents/MacOS/NAME` |
 | MacOS signing | Keychain `Developer ID Application`, else ad-hoc; helpers as `com.github.wez.wezterm.NAME` |
 | MacOS local network | Consent keyed by real executable path and signing identifier; run binaries from the deployed app |
 | Linux deploy | `~/.local/share/applications/org.wezfurlong.wezterm.desktop` and the same `~/.local/bin` links |

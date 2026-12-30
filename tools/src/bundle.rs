@@ -16,6 +16,9 @@ use crate::state::{self, BuildMetadata, Context, Role};
 
 const MANIFEST: &str = "checksums.json";
 
+const ICON_ICNS: &[u8] = include_bytes!("../assets/terminal.icns");
+const ICON_ICO: &[u8] = include_bytes!("../assets/terminal.ico");
+const ICON_PNG: &[u8] = include_bytes!("../assets/terminal.png");
 const DEV_ICNS: &[u8] = include_bytes!("../assets/terminal-dev.icns");
 const DEV_ICO: &[u8] = include_bytes!("../assets/terminal-dev.ico");
 const DEV_PNG: &[u8] = include_bytes!("../assets/terminal-dev.png");
@@ -47,7 +50,7 @@ pub fn executable_name(name: &str) -> String {
 
 pub fn binary_dir(bundle: &Path) -> PathBuf {
     if cfg!(target_os = "macos") {
-        bundle.join("WezTerm.app/Contents/MacOS")
+        bundle.join("DotTerm.app/Contents/MacOS")
     } else if cfg!(windows) {
         bundle.to_path_buf()
     } else {
@@ -399,7 +402,7 @@ fn package_from(
     let bindir = binary_dir(bundle);
     let is_dev = ctx.profile == "iterate" || ctx.profile == "dev";
     let resources = if cfg!(target_os = "macos") {
-        let app = bundle.join("WezTerm.app");
+        let app = bundle.join("DotTerm.app");
         copy_tree(&source.join("assets/macos/WezTerm.app"), &app)?;
         for entry in fs::read_dir(&app)? {
             let entry = entry?;
@@ -411,29 +414,38 @@ fn package_from(
                 fs::remove_file(entry.path())?;
             }
         }
-        if is_dev {
-            let plist_path = app.join("Contents/Info.plist");
-            if plist_path.is_file()
-                && let Ok(mut val) = plist::Value::from_file(&plist_path)
-            {
-                if let Some(dict) = val.as_dictionary_mut() {
-                    dict.insert(
-                        "CFBundleName".into(),
-                        plist::Value::String("WezTerm Dev".into()),
-                    );
-                    dict.insert(
-                        "CFBundleDisplayName".into(),
-                        plist::Value::String("WezTerm (Dev)".into()),
-                    );
+        let plist_path = app.join("Contents/Info.plist");
+        let source_plist = source.join("assets/dot-term/Info.plist");
+        if source_plist.is_file() {
+            let _ = fs::copy(&source_plist, &plist_path);
+        }
+        if plist_path.is_file()
+            && let Ok(mut val) = plist::Value::from_file(&plist_path)
+        {
+            if let Some(dict) = val.as_dictionary_mut() {
+                let (name, display) = if is_dev {
+                    ("DotTerm Dev", "DotTerm (Dev)")
+                } else {
+                    ("DotTerm", "DotTerm")
+                };
+                dict.insert("CFBundleName".into(), plist::Value::String(name.into()));
+                dict.insert(
+                    "CFBundleDisplayName".into(),
+                    plist::Value::String(display.into()),
+                );
+                if is_dev {
                     dict.insert(
                         "CFBundleIdentifier".into(),
                         plist::Value::String("com.github.wez.wezterm.dev".into()),
                     );
                 }
-                let _ = val.to_file_xml(&plist_path);
             }
-            let _ = fs::write(app.join("Contents/Resources/terminal.icns"), DEV_ICNS);
+            let _ = val.to_file_xml(&plist_path);
         }
+        let _ = fs::write(
+            app.join("Contents/Resources/terminal.icns"),
+            if is_dev { DEV_ICNS } else { ICON_ICNS },
+        );
         app.join("Contents/Resources")
     } else {
         bundle.join("share")
@@ -475,9 +487,10 @@ fn package_from(
     shell_assets(source, bundle, &resources)?;
     if cfg!(windows) {
         copy_windows_runtime(source, std::slice::from_ref(&bindir))?;
-        if is_dev {
-            let _ = fs::write(bindir.join("terminal.ico"), DEV_ICO);
-        }
+        let _ = fs::write(
+            bindir.join("terminal.ico"),
+            if is_dev { DEV_ICO } else { ICON_ICO },
+        );
     } else {
         let terminfo_dest = resources.join("terminfo");
         let cached_terminfo = ctx.cache.join("terminfo");
@@ -499,16 +512,28 @@ fn package_from(
         for name in ["wezterm.desktop", "wezterm.appdata.xml"] {
             copy_file(&source.join("assets").join(name), &resources.join(name))?;
         }
-        if is_dev {
-            let desktop_path = resources.join("wezterm.desktop");
-            if let Ok(content) = fs::read_to_string(&desktop_path) {
-                let _ = fs::write(
-                    &desktop_path,
-                    content.replace("Name=WezTerm", "Name=WezTerm Dev"),
-                );
-            }
-            let _ = fs::write(resources.join("icons/terminal.png"), DEV_PNG);
+        let name = if is_dev { "DotTerm Dev" } else { "DotTerm" };
+        let desktop_path = resources.join("wezterm.desktop");
+        if let Ok(content) = fs::read_to_string(&desktop_path) {
+            let content = content
+                .replace("Name=WezTerm", &format!("Name={name}"))
+                .replace("Comment=Wez's Terminal Emulator", "Comment=DotTerm");
+            let _ = fs::write(&desktop_path, content);
         }
+        let appdata_path = resources.join("wezterm.appdata.xml");
+        if let Ok(content) = fs::read_to_string(&appdata_path) {
+            let _ = fs::write(
+                &appdata_path,
+                content.replace(
+                    "<name>Wez's Terminal Emulator</name>",
+                    &format!("<name>{name}</name>"),
+                ),
+            );
+        }
+        let _ = fs::write(
+            resources.join("icons/terminal.png"),
+            if is_dev { DEV_PNG } else { ICON_PNG },
+        );
     }
     copy_tree(&ctx.root.join("plugin"), &resources.join("plugin"))?;
     drop(runtime_copy);
@@ -522,7 +547,7 @@ fn package_from(
         (
             &resources,
             "../../..",
-            "WezTerm.app/Contents/MacOS/dot-term",
+            "DotTerm.app/Contents/MacOS/dot-term",
         )
     } else if cfg!(windows) {
         (&bindir, ".", "dot-term.exe")
@@ -539,7 +564,7 @@ fn package_from(
     let is_dev = ctx.profile == "iterate" || ctx.profile == "dev";
     if cfg!(target_os = "macos") && !is_dev {
         let _stage = ctx.runner.stage("sign");
-        crate::sign::sign_app(ctx, &bundle.join("WezTerm.app"))?;
+        crate::sign::sign_app(ctx, &bundle.join("DotTerm.app"))?;
     }
     {
         let _stage = ctx.runner.stage("bundle-checksums");

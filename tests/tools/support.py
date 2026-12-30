@@ -13,7 +13,7 @@ from pathlib import Path
 
 def binary_dir(bundle: Path) -> Path:
     if sys.platform == "darwin":
-        return bundle / "WezTerm.app/Contents/MacOS"
+        return bundle / "DotTerm.app/Contents/MacOS"
     return bundle if os.name == "nt" else bundle / "bin"
 
 
@@ -95,7 +95,7 @@ def create_bundle(
         json.dumps({"id": name, "capability": 1, "target": target, "role": role}),
         encoding="utf-8",
     )
-    marker_dir = bundle / "WezTerm.app/Contents/Resources" if sys.platform == "darwin" else binaries
+    marker_dir = bundle / "DotTerm.app/Contents/Resources" if sys.platform == "darwin" else binaries
     marker_dir.mkdir(parents=True, exist_ok=True)
     (marker_dir / "bundle.json").write_text(
         json.dumps(

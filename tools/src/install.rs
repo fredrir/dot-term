@@ -247,7 +247,7 @@ fn install_entry(root: &Path, bundle: &Path) -> Result<()> {
             let contents = root.join("dot-term.app/Contents");
             fs::create_dir_all(contents.join("Resources"))?;
             atomic_text(&contents.join("MacOS/launch"), &script, true)?;
-            let icon = bundle.join("WezTerm.app/Contents/Resources/terminal.icns");
+            let icon = bundle.join("DotTerm.app/Contents/Resources/terminal.icns");
             if icon.is_file() {
                 fs::copy(icon, contents.join("Resources/terminal.icns"))?;
             }
@@ -255,8 +255,8 @@ fn install_entry(root: &Path, bundle: &Path) -> Result<()> {
             for (key, value) in [
                 ("CFBundleExecutable", "launch"),
                 ("CFBundleIdentifier", "dev.fredrir.dot-term.launcher"),
-                ("CFBundleName", "dot-term"),
-                ("CFBundleDisplayName", "dot-term"),
+                ("CFBundleName", "DotTerm"),
+                ("CFBundleDisplayName", "DotTerm"),
                 ("CFBundlePackageType", "APPL"),
                 ("CFBundleVersion", "1"),
                 ("CFBundleIconFile", "terminal.icns"),
@@ -277,7 +277,7 @@ fn install_entry(root: &Path, bundle: &Path) -> Result<()> {
         } else {
             atomic_text(
                 &root.join("dot-term.desktop"),
-                &desktop_entry("dot-term", &dispatcher, bundle, ""),
+                &desktop_entry("DotTerm", &dispatcher, bundle, ""),
                 true,
             )?;
         }

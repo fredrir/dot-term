@@ -160,6 +160,29 @@ def local_upstream(tools_sandbox: ToolSandbox, tmp_path: Path) -> tuple[Path, st
         "termwiz/data/wezterm.terminfo",
     ):
         write_file(root, name, f"Fixture asset: {name}\n")
+    write_file(
+        root,
+        "assets/macos/WezTerm.app/Contents/Info.plist",
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
+        '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+        '<plist version="1.0"><dict>'
+        "<key>CFBundleName</key><string>WezTerm</string>"
+        "<key>CFBundleDisplayName</key><string>WezTerm</string>"
+        "<key>CFBundleIconFile</key><string>terminal.icns</string>"
+        "<key>CFBundleIdentifier</key><string>com.github.wez.wezterm</string>"
+        "</dict></plist>\n",
+    )
+    write_file(
+        root,
+        "assets/wezterm.desktop",
+        "[Desktop Entry]\nName=WezTerm\nComment=Wez's Terminal Emulator\nType=Application\n",
+    )
+    write_file(
+        root,
+        "assets/wezterm.appdata.xml",
+        "<component><name>Wez's Terminal Emulator</name></component>\n",
+    )
     git(root, "init", "--quiet", "--initial-branch=main")
     revision = commit(root)
     for name, before, after in (

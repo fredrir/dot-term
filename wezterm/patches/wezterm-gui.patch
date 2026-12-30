@@ -1,5 +1,5 @@
 diff --git a/wezterm-gui/build.rs b/wezterm-gui/build.rs
-index e3b1a708984ea4921e6dda673af2ad65d52ed6f7..2e8c1552b22dd4509b7f53b4b910f1c306048b8e 100644
+index e3b1a708984ea4921e6dda673af2ad65d52ed6f7..9c96911236b4a5f7725376e0461caf27ffc598b6 100644
 --- a/wezterm-gui/build.rs
 +++ b/wezterm-gui/build.rs
 @@ -8,7 +8,6 @@ use anyhow as _;
@@ -10,7 +10,58 @@ index e3b1a708984ea4921e6dda673af2ad65d52ed6f7..2e8c1552b22dd4509b7f53b4b910f1c3
  fn profile_output_dir() -> std::path::PathBuf {
      let out_dir =
          std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
-@@ -178,8 +177,7 @@ END
+@@ -40,6 +39,7 @@ fn main() {
+         // Beside the programs, which load them from their own folder.
+         let exe_output_dir = profile_output_dir();
+         let windows_dir = repo_dir.join("assets").join("windows");
++        let dot_term_dir = repo_dir.join("assets").join("dot-term");
+ 
+         let conhost_dir = windows_dir.join("conhost");
+         for name in &["conpty.dll", "OpenConsole.exe"] {
+@@ -123,7 +123,7 @@ fn main() {
+ 
+         let rcfile_name = Path::new(&std::env::var_os("OUT_DIR").unwrap()).join("resource.rc");
+         let mut rcfile = std::fs::File::create(&rcfile_name).unwrap();
+-        println!("cargo:rerun-if-changed=../assets/windows/terminal.ico");
++        println!("cargo:rerun-if-changed=../assets/dot-term/terminal.ico");
+         write!(
+             rcfile,
+             r#"
+@@ -131,7 +131,7 @@ fn main() {
+ // This ID is coupled with code in window/src/os/windows/window.rs
+ #define IDI_ICON 0x101
+ 1 RT_MANIFEST "{win}\\manifest.manifest"
+-IDI_ICON ICON "{win}\\terminal.ico"
++IDI_ICON ICON "{dot_term}\\terminal.ico"
+ VS_VERSION_INFO VERSIONINFO
+ FILEVERSION     1,0,0,0
+ PRODUCTVERSION  1,0,0,0
+@@ -145,13 +145,13 @@ BEGIN
+     BEGIN
+         BLOCK "040904E4"
+         BEGIN
+-            VALUE "CompanyName",      "Wez Furlong\0"
+-            VALUE "FileDescription",  "WezTerm - Wez's Terminal Emulator\0"
++            VALUE "CompanyName",      "DotTerm\0"
++            VALUE "FileDescription",  "DotTerm - Terminal Emulator\0"
+             VALUE "FileVersion",      "{version}\0"
+             VALUE "LegalCopyright",   "Wez Furlong, MIT licensed\0"
+             VALUE "InternalName",     "\0"
+             VALUE "OriginalFilename", "\0"
+-            VALUE "ProductName",      "WezTerm\0"
++            VALUE "ProductName",      "DotTerm\0"
+             VALUE "ProductVersion",   "{version}\0"
+         END
+     END
+@@ -162,6 +162,7 @@ BEGIN
+ END
+ "#,
+             win = windows_dir.display().to_string().replace("\\", "\\\\"),
++            dot_term = dot_term_dir.display().to_string().replace("\\", "\\\\"),
+             version = version,
+         )
+         .unwrap();
+@@ -178,8 +179,7 @@ END
          embed_resource::compile(rcfile_name);
      }
  
@@ -20,15 +71,78 @@ index e3b1a708984ea4921e6dda673af2ad65d52ed6f7..2e8c1552b22dd4509b7f53b4b910f1c3
          use anyhow::Context as _;
          let repo_dir = std::env::current_dir()
              .ok()
-@@ -196,7 +194,7 @@ END
+@@ -190,13 +190,11 @@ END
+         // due to not finding the application bundle
+         let src_plist = repo_dir
+             .join("assets")
+-            .join("macos")
+-            .join("WezTerm.app")
+-            .join("Contents")
++            .join("dot-term")
              .join("Info.plist");
          // Beside the program, as a bundle has it beside its executable.
          let dest_plist = profile_output_dir().join("Info.plist");
 -        println!("cargo:rerun-if-changed=assets/macos/WezTerm.app/Contents/Info.plist");
-+        println!("cargo:rerun-if-changed=../assets/macos/WezTerm.app/Contents/Info.plist");
++        println!("cargo:rerun-if-changed=../assets/dot-term/Info.plist");
  
          std::fs::copy(&src_plist, &dest_plist)
              .context(format!(
+diff --git a/wezterm-gui/src/commands.rs b/wezterm-gui/src/commands.rs
+index eeb42d619296748c615312861ffe9244e15aaecb..1a132547b1276b0c51f879cd39828b4f7c216ba4 100644
+--- a/wezterm-gui/src/commands.rs
++++ b/wezterm-gui/src/commands.rs
+@@ -420,7 +420,7 @@ impl CommandDef {
+         commands.retain(|cmd| !cmd.menubar.is_empty());
+ 
+         // Prefer to put the menus in this order
+-        let mut order: Vec<&'static str> = vec!["WezTerm", "Shell", "Edit", "View", "Window"];
++        let mut order: Vec<&'static str> = vec!["DotTerm", "Shell", "Edit", "View", "Window"];
+         // Add any other menus on the end
+         for cmd in &commands {
+             if !order.contains(&cmd.menubar[0]) {
+@@ -440,11 +440,11 @@ impl CommandDef {
+                         // macOS will insert stuff at the top and bottom, so we add
+                         // a separator to tidy things up a bit
+                         menu.add_item(&MenuItem::new_separator());
+-                    } else if cmd.menubar[0] == "WezTerm" {
++                    } else if cmd.menubar[0] == "DotTerm" {
+                         menu.assign_as_app_menu();
+ 
+                         let about_item = MenuItem::new_with(
+-                            &format!("WezTerm {}", config::wezterm_version()),
++                            &format!("DotTerm {}", config::wezterm_version()),
+                             Some(wezterm_perform_key_assignment_sel),
+                             "",
+                         );
+@@ -745,7 +745,7 @@ pub fn derive_command_from_key_assignment(action: &KeyAssignment) -> Option<Comm
+                 .into(),
+             keys: vec![(Modifiers::SUPER, "h".into())],
+             args: &[],
+-            menubar: &["WezTerm"],
++            menubar: &["DotTerm"],
+             icon: None,
+         },
+         SpawnWindow => CommandDef {
+@@ -1268,15 +1268,15 @@ pub fn derive_command_from_key_assignment(action: &KeyAssignment) -> Option<Comm
+             doc: "Reloads the configuration file".into(),
+             keys: vec![(Modifiers::SUPER, "r".into())],
+             args: &[],
+-            menubar: &["WezTerm"],
++            menubar: &["DotTerm"],
+             icon: Some("md_reload"),
+         },
+         QuitApplication => CommandDef {
+-            brief: "Quit WezTerm".into(),
+-            doc: "Quits WezTerm".into(),
++            brief: "Quit DotTerm".into(),
++            doc: "Quits DotTerm".into(),
+             keys: vec![(Modifiers::SUPER, "q".into())],
+             args: &[],
+-            menubar: &["WezTerm"],
++            menubar: &["DotTerm"],
+             icon: Some("oct_stop"),
+         },
+         MoveTabRelative(-1) => CommandDef {
 diff --git a/wezterm-gui/src/frontend.rs b/wezterm-gui/src/frontend.rs
 index 04c842606f4a8e815c20feda3e78697dc7a7e39d..8fbd35d152a972c72c50f5f6b610e58e67a5157a 100644
 --- a/wezterm-gui/src/frontend.rs
@@ -100,6 +214,19 @@ index 5e7ca47b34740368a5d3847761b645e635e7157c..450a72ec268f3d615fec7b51296887a9
      }
  }
  
+diff --git a/wezterm-gui/src/overlay/confirm_close_pane.rs b/wezterm-gui/src/overlay/confirm_close_pane.rs
+index 17d6488b16db872a941305747725ef40dbf8cda2..97962715d48c2555169d23cf11f2ea47578a870f 100644
+--- a/wezterm-gui/src/overlay/confirm_close_pane.rs
++++ b/wezterm-gui/src/overlay/confirm_close_pane.rs
+@@ -75,7 +75,7 @@ pub fn confirm_quit_program(
+     window: ::window::Window,
+     tab_id: TabId,
+ ) -> anyhow::Result<()> {
+-    if confirm::run_confirmation("🛑 Really Quit WezTerm?", &mut term)? {
++    if confirm::run_confirmation("🛑 Really Quit DotTerm?", &mut term)? {
+         promise::spawn::spawn_into_main_thread(async move {
+             use ::window::{Connection, ConnectionOps};
+             let con = Connection::get().expect("call on gui thread");
 diff --git a/wezterm-gui/src/overlay/copy.rs b/wezterm-gui/src/overlay/copy.rs
 index 7bf7e1c80b8ab212f2080cfb26a0ae0917951f5e..d1e8db384d38c4c0d96475ee76f78a8b3d1be33e 100644
 --- a/wezterm-gui/src/overlay/copy.rs
@@ -584,7 +711,7 @@ index d66908074090d5a2b541a5a5065c3311a78906f5..b49263e70c409ce966f3c49f047dfb2d
          // any key table rules. Therefore, we should pop all `until_unknown`
          // entries from the stack.
 diff --git a/wezterm-gui/src/termwindow/mod.rs b/wezterm-gui/src/termwindow/mod.rs
-index 8111e74e9ea4fc34057c8207ff088595c36369d1..4d82314259223a858c655e7e57932c783cb619b1 100644
+index 8111e74e9ea4fc34057c8207ff088595c36369d1..590bd6cd6d7026601afe77d2a834dca28e894160 100644
 --- a/wezterm-gui/src/termwindow/mod.rs
 +++ b/wezterm-gui/src/termwindow/mod.rs
 @@ -1,5 +1,9 @@
@@ -597,6 +724,15 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..4d82314259223a858c655e7e57932c78
  use super::renderstate::*;
  use super::utilsprites::RenderMetrics;
  use crate::colorease::ColorEase;
+@@ -94,7 +98,7 @@ lazy_static::lazy_static! {
+     static ref POSITION: Mutex<Option<GuiPosition>> = Mutex::new(None);
+ }
+ 
+-pub const ICON_DATA: &'static [u8] = include_bytes!("../../../assets/icon/terminal.png");
++pub const ICON_DATA: &'static [u8] = include_bytes!("../../../assets/dot-term/terminal.png");
+ 
+ pub fn set_window_position(pos: GuiPosition) {
+     POSITION.lock().unwrap().replace(pos);
 @@ -391,6 +395,8 @@ pub struct TermWindow {
      leader_is_down: Option<std::time::Instant>,
      dead_key_status: DeadKeyStatus,
@@ -660,6 +796,15 @@ index 8111e74e9ea4fc34057c8207ff088595c36369d1..4d82314259223a858c655e7e57932c78
              show_tab_bar,
              show_scroll_bar: config.enable_scroll_bar,
              tab_bar: TabBarState::default(),
+@@ -823,7 +837,7 @@ impl TermWindow {
+ 
+         let window = Window::new_window(
+             &get_window_class(),
+-            "wezterm",
++            "DotTerm",
+             geometry,
+             Some(&config),
+             Rc::clone(&fontconfig),
 @@ -890,6 +904,7 @@ impl TermWindow {
              myself.load_os_parameters();
              window.show();
@@ -1378,3 +1523,25 @@ index 1395afc30e1cde1646ee7586eba455e7b9078665..6157de37a4368e1f48c71ddd9b091c99
          )
      }
  
+diff --git a/wezterm-gui/src/update.rs b/wezterm-gui/src/update.rs
+index cf6ad5ef5cb7a6ac8bc492c86c72b3f771728169..fa22d00f8669edf5ed5d59acff1b04b452468f53 100644
+--- a/wezterm-gui/src/update.rs
++++ b/wezterm-gui/src/update.rs
+@@ -119,7 +119,7 @@ fn set_banner_from_release_info(latest: &Release) {
+     let reset = CSI::Sgr(Sgr::Reset);
+     let link_off = OperatingSystemCommand::SetHyperlink(None);
+     mux.set_banner(Some(format!(
+-        "{}{}WezTerm Update Available\r\n{}{}{}{}Click to see what's new{}{}\r\n",
++        "{}{}DotTerm Update Available\r\n{}{}{}{}Click to see what's new{}{}\r\n",
+         icon,
+         top_line_pos,
+         second_line_pos,
+@@ -195,7 +195,7 @@ fn update_checker() {
+ 
+                     if force_ui || socks.is_empty() || socks[0] == my_sock {
+                         persistent_toast_notification_with_click_to_open_url(
+-                            "WezTerm Update Available",
++                            "DotTerm Update Available",
+                             "Click to see what's new",
+                             &url,
+                         );

@@ -51,7 +51,7 @@ impl Targets {
             }
         } else if cfg!(target_os = "macos") {
             Self {
-                app: app.or_else(|| Some(PathBuf::from("/Applications/WezTerm.app"))),
+                app: app.or_else(|| Some(PathBuf::from("/Applications/DotTerm.app"))),
                 bin,
             }
         } else {
@@ -144,7 +144,7 @@ fn pin_upstream(ctx: &Context) -> Result<Option<Context>> {
 /// Swap the application atomically; a running instance keeps its renamed files open.
 fn place_app(ctx: &Context, installed: &Path, app: &Path) -> Result<Value> {
     let _stage = ctx.runner.stage("deploy-app");
-    let source = installed.join("WezTerm.app");
+    let source = installed.join("DotTerm.app");
     ensure!(
         source.join("Contents/MacOS").is_dir(),
         "installed version has no application bundle"
@@ -153,7 +153,7 @@ fn place_app(ctx: &Context, installed: &Path, app: &Path) -> Result<Value> {
     let staging = tempfile::Builder::new()
         .prefix(".dot-term-deploy-")
         .tempdir_in(app.parent().unwrap())?;
-    let staged = staging.path().join("WezTerm.app");
+    let staged = staging.path().join("DotTerm.app");
     bundle::copy_tree(&source, &staged)?;
     if source.join("Contents/_CodeSignature").is_dir() {
         ctx.runner.run(
@@ -179,6 +179,13 @@ fn place_app(ctx: &Context, installed: &Path, app: &Path) -> Result<Value> {
         );
     }
     fs::File::open(&app)?.set_modified(SystemTime::now())?;
+    if app.file_name().and_then(|name| name.to_str()) == Some("DotTerm.app") {
+        let legacy = app.with_file_name("WezTerm.app");
+        let owned = legacy.join("Contents/Resources/bundle.json").is_file();
+        if owned && let Some(retired) = retire(ctx, &legacy, true)? {
+            finish(Some(retired))?;
+        }
+    }
     Ok(json!({"path": app, "replaced": finish(retired)?}))
 }
 
@@ -192,7 +199,7 @@ fn place_desktop(ctx: &Context, installed: &Path, entry: &Path) -> Result<Value>
     let retired = retire(ctx, &entry, owned)?;
     install::atomic_text(
         &entry,
-        &install::desktop_entry("WezTerm", &dispatcher, installed, &marker),
+        &install::desktop_entry("DotTerm", &dispatcher, installed, &marker),
         true,
     )?;
     let replaced = finish(retired)?;

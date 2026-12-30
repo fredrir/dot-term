@@ -40,16 +40,20 @@ def test_deploy_preserves_a_foreign_application_once_and_refreshes_its_own_copie
     sandbox_home, bundle_factory, tmp_path
 ):
     applications = tmp_path / "Applications"
-    app = applications / "WezTerm.app"
+    app = applications / "DotTerm.app"
     (app / "Contents/MacOS").mkdir(parents=True)
     (app / "Contents/Info.plist").write_text("stock")
     (app / "Contents/MacOS/wezterm-gui").write_text("stock binary")
+    legacy = applications / "WezTerm.app"
+    (legacy / "Contents/Resources").mkdir(parents=True)
+    (legacy / "Contents/Resources/bundle.json").write_text("{}")
 
     result = sandbox_home.json("deploy", "--bundle", bundle_factory("first"), "--app", app)
 
     assert state(sandbox_home.install, "active")["id"] == "first"
     assert result["app"]["replaced"]["kind"] == "foreign"
-    preserved = sandbox_home.install / "replaced/WezTerm.app"
+    assert not legacy.exists()
+    preserved = sandbox_home.install / "replaced/DotTerm.app"
     assert (preserved / "Contents/Info.plist").read_text() == "stock"
     gui = app / "Contents/MacOS" / executable_name("wezterm-gui")
     assert gui.read_bytes() == installed(sandbox_home, "first", "wezterm-gui").read_bytes()
@@ -61,7 +65,7 @@ def test_deploy_preserves_a_foreign_application_once_and_refreshes_its_own_copie
     assert result["app"]["replaced"]["kind"] == "previous"
     assert gui.read_bytes() == installed(sandbox_home, "second", "wezterm-gui").read_bytes()
     assert (preserved / "Contents/Info.plist").read_text() == "stock"
-    assert [path.name for path in applications.iterdir()] == ["WezTerm.app"]
+    assert [path.name for path in applications.iterdir()] == ["DotTerm.app"]
     for name in LINKED_BINARIES:
         link = tmp_path / "home/.local/bin" / name
         assert link.is_symlink()
@@ -85,7 +89,7 @@ def test_deploy_shadows_the_packaged_desktop_entry_and_cli_once(
 
     assert state(sandbox_home.install, "active")["id"] == "first"
     text = entry.read_text()
-    assert "Name=WezTerm\n" in text
+    assert "Name=DotTerm\n" in text
     assert f'Exec="{sandbox_home.install / "dot-term-launcher"}" launch\n' in text
     assert "StartupWMClass=org.wezfurlong.wezterm" in text
     assert result["app"]["replaced"]["kind"] == "foreign"
@@ -120,7 +124,7 @@ def test_deploy_shadows_the_packaged_desktop_entry_and_cli_once(
 
 def placement(tmp_path):
     if sys.platform == "darwin":
-        app = tmp_path / "Applications/WezTerm.app"
+        app = tmp_path / "Applications/DotTerm.app"
         (app / "Contents/MacOS").mkdir(parents=True)
         return app
     return tmp_path / "share/applications/org.wezfurlong.wezterm.desktop"

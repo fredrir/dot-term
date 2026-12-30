@@ -15,6 +15,21 @@ index 8e187eb7fc684219365955814669aeb8115e0af8..6a775621e5eb74c8f281a1c6f1c0d7db
      /// Changes the location of the window on the screen.
      /// The coordinates are of the top left pixel of the
      /// client area.
+diff --git a/window/src/os/macos/app.rs b/window/src/os/macos/app.rs
+index 3f8dbb71c6133c43f9e95ada9571433ec3fa10fb..d66349ce7f87554f777955bd63a143c09e3e915d 100644
+--- a/window/src/os/macos/app.rs
++++ b/window/src/os/macos/app.rs
+@@ -27,8 +27,8 @@ extern "C" fn application_should_terminate(
+             WindowCloseConfirmation::AlwaysPrompt => {
+                 let alert: id = msg_send![class!(NSAlert), alloc];
+                 let alert: id = msg_send![alert, init];
+-                let message_text = nsstring("Terminate WezTerm?");
+-                let info_text = nsstring("Detach and close all panes and terminate wezterm?");
++                let message_text = nsstring("Terminate DotTerm?");
++                let info_text = nsstring("Detach and close all panes and terminate DotTerm?");
+                 let cancel = nsstring("Cancel");
+                 let ok = nsstring("Ok");
+ 
 diff --git a/window/src/os/macos/window.rs b/window/src/os/macos/window.rs
 index bab57bd61565f5f2160a61387f729dffed521393..d97ee84785dd26c69ef23242ad973f4a382a422c 100644
 --- a/window/src/os/macos/window.rs

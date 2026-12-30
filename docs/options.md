@@ -33,6 +33,7 @@
 | `tab_glyphs`                      | `true`        | Boolean. Show machine glyphs on tabs                                                                     |
 | `glyph_size`                      | `0.8`         | Number 0.5-1. Sidebar glyph size relative to the text                                                    |
 | `tab_title`                       | `"directory"` | `directory`, `process`, `pane_title`, `process_and_directory`. Title source; renaming a tab overrides it |
+| `directory_titles`                | `{}`          | Object of path to title. Persisted tab titles by directory path (`~/...` or `host:~/...`)                |
 | `confirm_close`                   | `true`        | Boolean. Confirm closing a tab with a running process                                                    |
 | `accent`                          | `"#a9c7f5"`   | Hex color `#RRGGBB`. Default accent color                                                                |
 | `background`                      | `"#192231"`   | Hex color `#RRGGBB`. Surface background                                                                  |
@@ -44,6 +45,7 @@
 | `selected_foreground`             | `null`        | Hex color `#RRGGBB` or null. Selected and hovered card text; null follows Accent                         |
 | `local_glyph_color`               | `null`        | Hex color `#RRGGBB` or null. Local machine glyph; null follows the tab text                              |
 | `distro_colors`                   | Per OS ID     | Object of hex colors. Remote glyph colors by os-release ID, `remote` when unknown                        |
+| `host_glyphs`                     | `{}`          | Object of `{icon?, color?}`. Custom icon and color by hostname, overriding the OS glyph                  |
 | `keyboard_shortcuts`              | `true`        | Boolean. Enable tab, search, settings and sidebar shortcuts                                              |
 | `default_domain`                  | `null`        | String or null. Spawn domain used in an empty space; null retains the host default                       |
 | `menus`                           | `[]`          | List. Nested semantic action menus                                                                       |
