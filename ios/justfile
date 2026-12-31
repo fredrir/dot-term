@@ -1,6 +1,7 @@
 cache := env("DOT_TERM_CACHE", home_directory() / ".cache/dot-term")
 staged := source_directory() / ".build/wezterm"
 export APPLE_TEAM_ID := env("APPLE_TEAM_ID", "")
+export USER := env("USER", `id -un`)
 
 _default:
     @just --justfile {{source_file()}} --list --unsorted
