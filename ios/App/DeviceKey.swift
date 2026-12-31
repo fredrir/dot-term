@@ -10,7 +10,7 @@ final class DeviceKey {
     static let shared = DeviceKey()
 
     static let proxyCommand =
-        "env WEZTERM_UNIX_SOCKET=$HOME/.local/share/wezterm/localmux.sock "
+        "env WEZTERM_UNIX_SOCKET=$HOME/.local/share/dot-term/localmux.sock "
         + "$HOME/.local/bin/dot-term cli --prefer-mux --no-auto-start proxy"
 
     private let context = LAContext()

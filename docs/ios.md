@@ -14,7 +14,7 @@ APPLE_TEAM_ID=TEAM just ios install "DEVICE"
 | Access | The line allows the mux proxy command only |
 | Key storage | Secure Enclave; Face ID or passcode; a new install creates a new key |
 | Host key | Trusted on first connection; a changed key is refused |
-| Mux socket | `~/.local/share/wezterm/localmux.sock` |
+| Mux socket | `~/.local/share/dot-term/localmux.sock` |
 
 | Recipe | Value |
 | --- | --- |
