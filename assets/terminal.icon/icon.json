@@ -22,15 +22,15 @@
           ],
           "image-name" : "lines.svg",
           "name" : "lines"
-        },
-        {
-          "image-name" : "dot.svg",
-          "name" : "dot"
         }
       ],
       "shadow" : {
         "kind" : "neutral",
         "opacity" : 0
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.3
       }
     }
   ],

@@ -1,5 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <rect width="1024" height="1024" rx="230" fill="#F1EBDE"/>
-  <rect x="117" y="174" width="540" height="192" fill="#141413"/><rect x="117" y="416" width="540" height="192" fill="#141413"/><rect x="117" y="658" width="340" height="192" fill="#141413"/>
-  <circle cx="811" cy="756" r="96" fill="#1B37F2"/>
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_2_2)">
+<path d="M794 0H230C102.975 0 0 102.975 0 230V794C0 921.026 102.975 1024 230 1024H794C921.026 1024 1024 921.026 1024 794V230C1024 102.975 921.026 0 794 0Z" fill="#F1EBDE"/>
+<path d="M657 174H117V366H657V174Z" fill="#141413"/>
+<path d="M657 416H117V608H657V416Z" fill="#141413"/>
+<path d="M457 658H117V850H457V658Z" fill="#141413"/>
+</g>
+<defs>
+<clipPath id="clip0_2_2">
+<rect width="1024" height="1024" fill="white"/>
+</clipPath>
+</defs>
 </svg>
