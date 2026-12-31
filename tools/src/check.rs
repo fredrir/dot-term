@@ -65,7 +65,7 @@ fn schema(ctx: &Context, directory: &std::path::Path, check: bool) -> Result<()>
     });
     for (format, path) in [
         ("types", "plugin/types/dot_term.lua"),
-        ("markdown", "docs/options.md"),
+        ("markdown", "docs/config.md"),
     ] {
         ctx.runner.run(
             CommandSpec::new(&binary)

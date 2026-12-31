@@ -10,8 +10,13 @@ just deploy
 
 ## Configuration
 
-See [configuration.md](docs/configuration.md) for configuration options.
+See [config.md](docs/config.md) for full config reference.
 
-## iPhone
+## iOS App
 
-See [ios.md](docs/ios.md).
+```sh
+cargo xtask prepare
+APPLE_TEAM_ID=TEAM just ios install "DEVICE"
+```
+
+See [ios.md](docs/ios.md) for more info.

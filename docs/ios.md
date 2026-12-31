@@ -1,12 +1,5 @@
 # iPhone app
 
-Tabs of every mux in one list, over SSH.
-
-```sh
-cargo xtask prepare
-APPLE_TEAM_ID=TEAM just ios install "DEVICE"
-```
-
 | Setup | Value |
 | --- | --- |
 | Hosts | Name, address, user, port; the name must match the short hostname |
@@ -23,11 +16,3 @@ APPLE_TEAM_ID=TEAM just ios install "DEVICE"
 | `just ios stage` | Copies `cache/worktree` to `ios/.build/wezterm` and applies `ios/patches` |
 | `just ios core` | Rust core, Swift bindings and XCFramework |
 | `just ios project` | `DotTerm.xcodeproj` |
-| `just ios test` | Core tests |
-
-| Path | Value |
-| --- | --- |
-| `ios/App` | SwiftUI and UIKit app |
-| `ios/core` | Mux protocol, line cache, wrapping; no I/O |
-| `ios/core/vendor/termios` | 0.3.3 with iOS support |
-| `ios/patches` | iOS-only WezTerm patches; outside `mux_digest` |
