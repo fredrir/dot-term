@@ -184,10 +184,12 @@ fn place_app(ctx: &Context, installed: &Path, app: &Path) -> Result<Value> {
         let legacy = app.with_file_name("WezTerm.app");
         let owned = legacy.join("Contents/Resources/bundle.json").is_file();
         if owned && let Some(retired) = retire(ctx, &legacy, true)? {
-            finish(Some(retired))?;
+            finish_app(Some(retired))?;
         }
     }
-    Ok(json!({"path": app, "replaced": finish(retired)?}))
+    let replaced = finish_app(retired)?;
+    cleanup_retired_apps(&app)?;
+    Ok(json!({"path": app, "replaced": replaced}))
 }
 
 /// A user desktop entry with the system entry's name takes XDG precedence in launchers.
@@ -274,11 +276,15 @@ fn retire(ctx: &Context, path: &Path, owned: bool) -> Result<Option<Retired>> {
     }
     let name = path.file_name().context("target name missing")?;
     let destination = if owned {
-        path.with_file_name(format!(
-            ".{}.retired-{}",
-            name.to_string_lossy(),
-            crate::state::now()
-        ))
+        let stamp = crate::state::now();
+        let base = format!(".{}.retired-{}", name.to_string_lossy(), stamp);
+        let mut destination = path.with_file_name(&base);
+        let mut suffix = 0;
+        while fs::symlink_metadata(&destination).is_ok() {
+            suffix += 1;
+            destination = path.with_file_name(format!("{base}-{suffix}"));
+        }
+        destination
     } else {
         let preserved = ctx.install.join("replaced").join(name);
         fs::create_dir_all(preserved.parent().unwrap())?;
@@ -301,6 +307,82 @@ fn finish(retired: Option<Retired>) -> Result<Value> {
         Some(Retired { owned: false, path }) => json!({"kind": "foreign", "preserved": path}),
         None => Value::Null,
     })
+}
+
+fn finish_app(retired: Option<Retired>) -> Result<Value> {
+    Ok(match retired {
+        Some(Retired { owned: true, path }) => {
+            if executable_in_use(&path) {
+                json!({"kind": "previous", "retained": path})
+            } else {
+                remove_path(&path)?;
+                json!({"kind": "previous"})
+            }
+        }
+        some => finish(some)?,
+    })
+}
+
+fn cleanup_retired_apps(app: &Path) -> Result<()> {
+    let (Some(parent), Some(name)) = (app.parent(), app.file_name().and_then(|name| name.to_str()))
+    else {
+        return Ok(());
+    };
+    let prefix = format!(".{name}.retired-");
+    let Ok(entries) = fs::read_dir(parent) else {
+        return Ok(());
+    };
+    for entry in entries.flatten() {
+        if !entry.file_name().to_string_lossy().starts_with(&prefix) {
+            continue;
+        }
+        let path = entry.path();
+        if !fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_dir()) {
+            continue;
+        }
+        if !executable_in_use(&path) {
+            remove_path(&path)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn executable_in_use(root: &Path) -> bool {
+    let Ok(root) = root.canonicalize() else {
+        return false;
+    };
+    unsafe {
+        let count = libc::proc_listallpids(std::ptr::null_mut(), 0);
+        if count <= 0 {
+            return false;
+        }
+        let mut pids = vec![0 as libc::c_int; count as usize];
+        let bytes = (pids.len() * std::mem::size_of::<libc::c_int>()) as libc::c_int;
+        let found = libc::proc_listallpids(pids.as_mut_ptr().cast(), bytes);
+        if found <= 0 {
+            return false;
+        }
+        pids.truncate(found as usize);
+        let mut buffer = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+        for pid in pids {
+            let length = libc::proc_pidpath(pid, buffer.as_mut_ptr().cast(), buffer.len() as u32);
+            if length <= 0 {
+                continue;
+            }
+            if let Ok(path) = std::str::from_utf8(&buffer[..length as usize])
+                && Path::new(path).starts_with(&root)
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[cfg(not(target_os = "macos"))]
+fn executable_in_use(_root: &Path) -> bool {
+    false
 }
 
 fn absolute(path: &Path) -> Result<PathBuf> {
