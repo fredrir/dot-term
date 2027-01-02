@@ -440,6 +440,7 @@ impl TermWindow {
                     primitive.radius * scale,
                     primitive.fill,
                 )?;
+                quads.shrink_to_fit();
                 let cached = PrimitiveCache {
                     surface: *primitive,
                     quads,
@@ -555,6 +556,7 @@ impl TermWindow {
                         geometry.cell_height / 2.,
                     );
                 }
+                quads.shrink_to_fit();
                 let cached = RowCache {
                     line: Rc::clone(line),
                     centered_ranges: centered_ranges.to_vec(),

@@ -469,9 +469,17 @@ index 073521152252924465dc4914ea4c7313d3b7357c..edbd954b9342e1e040ef5fa96fa48a6b
  pub mod pane;
 +mod topology;
 diff --git a/wezterm-client/src/pane/clientpane.rs b/wezterm-client/src/pane/clientpane.rs
-index 063787c25be0b115d192ca593cb4814cfec7c2c0..6b222e0da5f4f0db714b7137292d48483753ded3 100644
+index 063787c25be0b115d192ca593cb4814cfec7c2c0..9d68411b12b8e06c5d45cba742f6fc71240b9f9e 100644
 --- a/wezterm-client/src/pane/clientpane.rs
 +++ b/wezterm-client/src/pane/clientpane.rs
+@@ -1,6 +1,6 @@
+ use crate::domain::ClientInner;
+ use crate::pane::mousestate::MouseState;
+-use crate::pane::renderable::{hydrate_lines, RenderableInner, RenderableState};
++use crate::pane::renderable::{hydrate_lines, RenderableInner, RenderableState, TakenLines};
+ use anyhow::bail;
+ use async_trait::async_trait;
+ use codec::*;
 @@ -20,6 +20,7 @@ use ratelim::RateLimiter;
  use std::cell::RefCell;
  use std::collections::{BTreeMap, HashMap};
@@ -528,7 +536,41 @@ index 063787c25be0b115d192ca593cb4814cfec7c2c0..6b222e0da5f4f0db714b7137292d4848
          map.insert(
              Value::String("is_tardy".to_string()),
              Value::Bool(inner.is_tardy()),
-@@ -372,7 +385,7 @@ impl Pane for ClientPane {
+@@ -287,7 +300,32 @@ impl Pane for ClientPane {
+     }
+ 
+     fn with_lines_mut(&self, lines: Range<StableRowIndex>, with_lines: &mut dyn WithPaneLines) {
+-        mux::pane::impl_with_lines_via_get_lines(self, lines, with_lines);
++        struct Lease<'a> {
++            pane: &'a ClientPane,
++            taken: Option<TakenLines>,
++        }
++        impl Drop for Lease<'_> {
++            fn drop(&mut self) {
++                if let Some(taken) = self.taken.take() {
++                    self.pane.renderable.lock().restore_lines_after_mut(taken);
++                }
++            }
++        }
++        let mut lease = Lease {
++            pane: self,
++            taken: Some(self.renderable.lock().take_lines_for_mut(lines)),
++        };
++        let taken = lease.taken.as_mut().unwrap();
++        let mut line_refs: Vec<&mut Line> = taken.lines.iter_mut().collect();
++        with_lines.with_lines_mut(taken.first_row, &mut line_refs);
++    }
++
++    fn apply_hyperlinks(
++        &self,
++        lines: Range<StableRowIndex>,
++        rules: &[termwiz::hyperlink::Rule],
++    ) {
++        self.renderable.lock().apply_hyperlinks(lines, rules);
+     }
+ 
+     fn for_each_logical_line_in_stable_range_mut(
+@@ -372,7 +410,7 @@ impl Pane for ClientPane {
          let mut inner = render.inner.borrow_mut();
          let client = Arc::clone(&self.client);
          let remote_pane_id = self.remote_pane_id;
@@ -537,7 +579,7 @@ index 063787c25be0b115d192ca593cb4814cfec7c2c0..6b222e0da5f4f0db714b7137292d4848
          // Invalidate any cached rows on a resize
          inner.make_all_stale();
          promise::spawn::spawn(async move {
-@@ -411,16 +424,22 @@ impl Pane for ClientPane {
+@@ -411,16 +449,22 @@ impl Pane for ClientPane {
  
              let client = Arc::clone(&self.client);
              let remote_pane_id = self.remote_pane_id;
@@ -563,7 +605,7 @@ index 063787c25be0b115d192ca593cb4814cfec7c2c0..6b222e0da5f4f0db714b7137292d4848
              })
              .detach();
              inner.update_last_send();
-@@ -512,13 +531,16 @@ impl Pane for ClientPane {
+@@ -512,13 +556,16 @@ impl Pane for ClientPane {
          }
  
          if send_kill {
@@ -594,7 +636,7 @@ index 3461571fbd0cb8c2e3906de7924df4589c617fbf..e80787bb90ae27df10484faae49d270a
  mod mousestate;
  mod renderable;
 diff --git a/wezterm-client/src/pane/renderable.rs b/wezterm-client/src/pane/renderable.rs
-index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..46e7f59f00024bb7ba6145de2fc1799fcb9733bf 100644
+index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..657382459cac18cdf161b2f56e2ed89f5621e11e 100644
 --- a/wezterm-client/src/pane/renderable.rs
 +++ b/wezterm-client/src/pane/renderable.rs
 @@ -1,5 +1,6 @@
@@ -604,7 +646,22 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..46e7f59f00024bb7ba6145de2fc1799f
  use anyhow::anyhow;
  use codec::*;
  use config::{configuration, ConfigHandle};
-@@ -53,6 +54,54 @@ impl LineEntry {
+@@ -26,6 +27,14 @@ use wezterm_term::{KeyCode, KeyModifiers, Line, StableRowIndex};
+ 
+ const MAX_POLL_INTERVAL: Duration = Duration::from_secs(30);
+ const BASE_POLL_INTERVAL: Duration = Duration::from_millis(20);
++/// Cap the client-side line cache; the mux server holds full scrollback and serves older rows on demand.
++const MAX_CLIENT_CACHED_LINES: usize = 1024;
++
++fn line_cache_capacity(scrollback_lines: usize, viewport_rows: usize) -> NonZeroUsize {
++    let min = viewport_rows.saturating_mul(2).max(128);
++    let max = MAX_CLIENT_CACHED_LINES.max(min);
++    NonZeroUsize::new(scrollback_lines.clamp(min, max)).unwrap()
++}
+ 
+ #[derive(Debug)]
+ enum LineEntry {
+@@ -53,6 +62,54 @@ impl LineEntry {
      }
  }
  
@@ -659,15 +716,18 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..46e7f59f00024bb7ba6145de2fc1799f
  pub struct RenderableInner {
      pub client: Arc<ClientInner>,
      remote_pane_id: PaneId,
-@@ -68,6 +117,7 @@ pub struct RenderableInner {
+@@ -66,8 +123,10 @@ pub struct RenderableInner {
+     pub dimensions: RenderableDimensions,
+ 
      lines: LruCache<StableRowIndex, LineEntry>,
++    stale_generation: u64,
      pub title: String,
      pub working_dir: Option<Url>,
 +    pub location: PaneLocation,
      pub seqno: SequenceNo,
  
      fetch_limiter: RateLimiter,
-@@ -99,7 +149,7 @@ impl RenderableInner {
+@@ -99,17 +158,20 @@ impl RenderableInner {
              client: Arc::clone(client),
              remote_pane_id,
              local_pane_id,
@@ -676,15 +736,23 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..46e7f59f00024bb7ba6145de2fc1799f
              dead: false,
              poll_in_progress: AtomicBool::new(false),
              poll_interval: BASE_POLL_INTERVAL,
-@@ -110,6 +160,7 @@ impl RenderableInner {
-             ),
+             cursor_position: StableCursorPosition::default(),
+             dimensions,
+-            lines: LruCache::new(
+-                NonZeroUsize::new(configuration().scrollback_lines.max(128)).unwrap(),
+-            ),
++            lines: LruCache::new(line_cache_capacity(
++                configuration().scrollback_lines,
++                dimensions.viewport_rows,
++            )),
++            stale_generation: 0,
              title: title.to_string(),
              working_dir: None,
 +            location: PaneLocation::default(),
              fetch_limiter,
              last_send_time: now,
              last_recv_time: now,
-@@ -297,6 +348,19 @@ impl RenderableInner {
+@@ -297,6 +359,19 @@ impl RenderableInner {
          self.cursor_position.y += lines.len().saturating_sub(1) as StableRowIndex;
      }
  
@@ -704,7 +772,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..46e7f59f00024bb7ba6145de2fc1799f
      pub fn update_last_send(&mut self) {
          self.last_send_time = Instant::now();
          self.poll_interval = BASE_POLL_INTERVAL;
-@@ -351,14 +415,20 @@ impl RenderableInner {
+@@ -351,14 +426,20 @@ impl RenderableInner {
          }
          self.dimensions = delta.dimensions;
          self.title = delta.title;
@@ -727,7 +795,42 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..46e7f59f00024bb7ba6145de2fc1799f
  
          let config = configuration();
          for (stable_row, line) in bonus_lines {
-@@ -454,42 +524,10 @@ impl RenderableInner {
+@@ -423,7 +504,8 @@ impl RenderableInner {
+     }
+ 
+     pub fn make_all_stale(&mut self) {
+-        let mut lines = LruCache::unbounded();
++        self.stale_generation = self.stale_generation.wrapping_add(1);
++        let mut lines = LruCache::new(self.lines.cap());
+         while let Some((stable_row, entry)) = self.lines.pop_lru() {
+             let entry = match entry {
+                 LineEntry::Stale(old) | LineEntry::Line(old) => LineEntry::Stale(old),
+@@ -434,6 +516,24 @@ impl RenderableInner {
+         self.lines = lines;
+     }
+ 
++    fn apply_lag_indicator(&self, line: &mut Line) {
++        let status = format!(
++            "wezterm: {:.0?}⏳since last response",
++            self.last_recv_time.elapsed()
++        );
++        // Right align it in the tab
++        let col = self
++            .dimensions
++            .cols
++            .saturating_sub(wezterm_term::unicode_column_width(&status, None));
++
++        let mut attr = CellAttributes::default();
++        attr.set_foreground(AnsiColor::White);
++        attr.set_background(AnsiColor::Blue);
++
++        line.overlay_text_with_attribute(col, &status, attr, SEQ_ZERO);
++    }
++
+     fn make_stale(&mut self, stable_row: StableRowIndex) {
+         match self.lines.pop(&stable_row) {
+             Some(LineEntry::Stale(old))
+@@ -454,42 +554,10 @@ impl RenderableInner {
      ) {
          line.scan_and_create_hyperlinks(&config.hyperlink_rules);
  
@@ -774,3 +877,231 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..46e7f59f00024bb7ba6145de2fc1799f
      }
  
      fn schedule_fetch_lines(&mut self, to_fetch: RangeSet<StableRowIndex>, now: Instant) {
+@@ -719,11 +787,201 @@ pub(crate) async fn hydrate_lines(
+     line_by_idx.into_iter().collect()
+ }
+ 
++enum RestoreKind {
++    Line,
++    Stale,
++    LineAndFetching(Instant),
++}
++
++enum TakenSlot {
++    Discard,
++    Restore {
++        row: StableRowIndex,
++        kind: RestoreKind,
++    },
++}
++
++pub(crate) struct TakenLines {
++    pub(crate) first_row: StableRowIndex,
++    pub(crate) lines: Vec<Line>,
++    slots: Vec<TakenSlot>,
++    to_fetch: RangeSet<StableRowIndex>,
++    fetch_start: Instant,
++    stale_generation: u64,
++}
++
+ impl RenderableState {
+     pub fn get_cursor_position(&self) -> StableCursorPosition {
+         self.inner.borrow().cursor_position
+     }
+ 
++    pub fn apply_hyperlinks(
++        &self,
++        lines: Range<StableRowIndex>,
++        rules: &[termwiz::hyperlink::Rule],
++    ) {
++        if rules.is_empty() {
++            return;
++        }
++        let mut inner = self.inner.borrow_mut();
++        for idx in lines {
++            if let Some(
++                LineEntry::Line(line)
++                | LineEntry::Stale(line)
++                | LineEntry::LineAndFetching(line, _),
++            ) = inner.lines.peek_mut(&idx)
++            {
++                line.scan_and_create_hyperlinks(rules);
++            }
++        }
++    }
++
++    pub(crate) fn take_lines_for_mut(&self, lines: Range<StableRowIndex>) -> TakenLines {
++        let mut inner = self.inner.borrow_mut();
++        let count = (lines.end - lines.start).max(0) as usize;
++        let mut result = Vec::with_capacity(count);
++        let mut slots = Vec::with_capacity(count);
++        let mut to_fetch = RangeSet::new();
++        let now = Instant::now();
++        let stale_generation = inner.stale_generation;
++        let tardy_top = (inner.client.overlay_lag_indicator && inner.is_tardy())
++            .then_some(inner.dimensions.physical_top);
++
++        for idx in lines.clone() {
++            let overlay_lag = tardy_top == Some(idx);
++            let (mut line, slot, placeholder) = match inner.lines.pop(&idx) {
++                Some(LineEntry::Line(line)) => {
++                    let changed = line.changed_since(inner.seqno);
++                    if changed {
++                        to_fetch.add(idx);
++                    }
++                    if overlay_lag {
++                        let copy = line.clone();
++                        let kept = if changed {
++                            LineEntry::Stale(line)
++                        } else {
++                            LineEntry::Line(line)
++                        };
++                        (copy, TakenSlot::Discard, Some(kept))
++                    } else {
++                        let kind = if changed {
++                            RestoreKind::Stale
++                        } else {
++                            RestoreKind::Line
++                        };
++                        (line, TakenSlot::Restore { row: idx, kind }, None)
++                    }
++                }
++                Some(LineEntry::LineAndFetching(line, then)) => {
++                    if overlay_lag {
++                        let copy = line.clone();
++                        (
++                            copy,
++                            TakenSlot::Discard,
++                            Some(LineEntry::LineAndFetching(line, then)),
++                        )
++                    } else {
++                        (
++                            line,
++                            TakenSlot::Restore {
++                                row: idx,
++                                kind: RestoreKind::LineAndFetching(then),
++                            },
++                            Some(LineEntry::Fetching(then)),
++                        )
++                    }
++                }
++                Some(LineEntry::Fetching(then)) => (
++                    Line::with_width(inner.dimensions.cols, SEQ_ZERO),
++                    TakenSlot::Discard,
++                    Some(LineEntry::Fetching(then)),
++                ),
++                Some(LineEntry::Stale(line)) => {
++                    to_fetch.add(idx);
++                    if overlay_lag {
++                        let copy = line.clone();
++                        (
++                            copy,
++                            TakenSlot::Discard,
++                            Some(LineEntry::LineAndFetching(line, now)),
++                        )
++                    } else {
++                        (
++                            line,
++                            TakenSlot::Restore {
++                                row: idx,
++                                kind: RestoreKind::LineAndFetching(now),
++                            },
++                            Some(LineEntry::Fetching(now)),
++                        )
++                    }
++                }
++                None => {
++                    to_fetch.add(idx);
++                    (
++                        Line::with_width(inner.dimensions.cols, SEQ_ZERO),
++                        TakenSlot::Discard,
++                        Some(LineEntry::Fetching(now)),
++                    )
++                }
++            };
++
++            if overlay_lag {
++                inner.apply_lag_indicator(&mut line);
++            }
++
++            if let Some(entry) = placeholder {
++                inner.lines.put(idx, entry);
++            }
++
++            result.push(line);
++            slots.push(slot);
++        }
++
++        TakenLines {
++            first_row: lines.start,
++            lines: result,
++            slots,
++            to_fetch,
++            fetch_start: now,
++            stale_generation,
++        }
++    }
++
++    pub(crate) fn restore_lines_after_mut(&self, taken: TakenLines) {
++        let mut inner = self.inner.borrow_mut();
++        let invalidated = inner.stale_generation != taken.stale_generation;
++        for (line, slot) in taken.lines.into_iter().zip(taken.slots) {
++            let TakenSlot::Restore { row, kind } = slot else {
++                continue;
++            };
++            match kind {
++                RestoreKind::Line => {
++                    if inner.lines.peek(&row).is_none() {
++                        let entry = if invalidated {
++                            LineEntry::Stale(line)
++                        } else {
++                            LineEntry::Line(line)
++                        };
++                        inner.lines.put(row, entry);
++                    }
++                }
++                RestoreKind::Stale => {
++                    if inner.lines.peek(&row).is_none() {
++                        inner.lines.put(row, LineEntry::Stale(line));
++                    }
++                }
++                RestoreKind::LineAndFetching(then) => {
++                    if matches!(inner.lines.peek(&row), Some(LineEntry::Fetching(t)) if *t == then)
++                    {
++                        inner.lines.put(row, LineEntry::LineAndFetching(line, then));
++                    }
++                }
++            }
++        }
++        inner.schedule_fetch_lines(taken.to_fetch, taken.fetch_start);
++    }
++
+     pub fn get_lines(&self, lines: Range<StableRowIndex>) -> (StableRowIndex, Vec<Line>) {
+         let mut inner = self.inner.borrow_mut();
+         let mut result = vec![];
+@@ -763,24 +1021,7 @@ impl RenderableState {
+ 
+             if inner.client.overlay_lag_indicator && idx == inner.dimensions.physical_top {
+                 if inner.is_tardy() {
+-                    let status = format!(
+-                        "wezterm: {:.0?}⏳since last response",
+-                        inner.last_recv_time.elapsed()
+-                    );
+-                    // Right align it in the tab
+-                    let col = inner
+-                        .dimensions
+-                        .cols
+-                        .saturating_sub(wezterm_term::unicode_column_width(&status, None));
+-
+-                    let mut attr = CellAttributes::default();
+-                    attr.set_foreground(AnsiColor::White);
+-                    attr.set_background(AnsiColor::Blue);
+-
+-                    result
+-                        .last_mut()
+-                        .unwrap()
+-                        .overlay_text_with_attribute(col, &status, attr, SEQ_ZERO);
++                    inner.apply_lag_indicator(result.last_mut().unwrap());
+                 }
+             }
+ 

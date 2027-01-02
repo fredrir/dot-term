@@ -540,7 +540,7 @@ index 7bf7e1c80b8ab212f2080cfb26a0ae0917951f5e..d1e8db384d38c4c0d96475ee76f78a8b
                      }
                  }
 diff --git a/wezterm-gui/src/quad.rs b/wezterm-gui/src/quad.rs
-index d51f897810923b53d385e72a38ed62eeb5a6179b..0b648ec7b7ac3c72e374412ec687a8958c2c2488 100644
+index d51f897810923b53d385e72a38ed62eeb5a6179b..c72a97d26024be6099833df7aa0f323402e3d340 100644
 --- a/wezterm-gui/src/quad.rs
 +++ b/wezterm-gui/src/quad.rs
 @@ -7,6 +7,8 @@ use ::window::bitmaps::TextureRect;
@@ -552,6 +552,87 @@ index d51f897810923b53d385e72a38ed62eeb5a6179b..0b648ec7b7ac3c72e374412ec687a895
  /// Each cell is composed of two triangles built from 4 vertices.
  /// The buffer is organized row by row.
  pub const VERTICES_PER_CELL: usize = 4;
+@@ -217,12 +219,9 @@ pub trait TripleLayerQuadAllocatorTrait {
+     fn extend_with(&mut self, layer_num: usize, vertices: &[Vertex]);
+ }
+ 
+-/// We prefer to allocate a quad at a time for HeapQuadAllocator
+-/// because we tend to end up with fairly large arrays of Vertex
+-/// and the total amount of contiguous memory is in the MB range,
+-/// which is a bit gnarly to reallocate, and can waste several MB
+-/// in unused capacity
+-#[derive(Default)]
++/// Compact quad representation stored contiguously in `HeapQuadAllocator`
++/// (84 bytes per quad vs 272 bytes for four expanded `Vertex` values).
++#[derive(Copy, Clone, Default)]
+ pub struct BoxedQuad {
+     position: (f32, f32, f32, f32),
+     fg_color: [f32; 4],
+@@ -310,9 +309,9 @@ impl BoxedQuad {
+ 
+ #[derive(Default)]
+ pub struct HeapQuadAllocator {
+-    layer0: Vec<Box<BoxedQuad>>,
+-    layer1: Vec<Box<BoxedQuad>>,
+-    layer2: Vec<Box<BoxedQuad>>,
++    layer0: Vec<BoxedQuad>,
++    layer1: Vec<BoxedQuad>,
++    layer2: Vec<BoxedQuad>,
+ }
+ 
+ impl std::fmt::Debug for HeapQuadAllocator {
+@@ -322,11 +321,27 @@ impl std::fmt::Debug for HeapQuadAllocator {
+ }
+ 
+ impl HeapQuadAllocator {
++    pub fn shrink_to_fit(&mut self) {
++        self.layer0.shrink_to_fit();
++        self.layer1.shrink_to_fit();
++        self.layer2.shrink_to_fit();
++    }
++
+     pub fn apply_to(&self, other: &mut TripleLayerQuadAllocator) -> anyhow::Result<()> {
+         let start = std::time::Instant::now();
+-        for (layer_num, quads) in [(0, &self.layer0), (1, &self.layer1), (2, &self.layer2)] {
+-            for quad in quads {
+-                other.extend_with(layer_num, &quad.to_vertices());
++        match other {
++            TripleLayerQuadAllocator::Heap(dest) => {
++                dest.layer0.extend_from_slice(&self.layer0);
++                dest.layer1.extend_from_slice(&self.layer1);
++                dest.layer2.extend_from_slice(&self.layer2);
++            }
++            TripleLayerQuadAllocator::Gpu(dest) => {
++                for (layer_num, quads) in [(0, &self.layer0), (1, &self.layer1), (2, &self.layer2)]
++                {
++                    for quad in quads {
++                        dest.extend_with(layer_num, &quad.to_vertices());
++                    }
++                }
+             }
+         }
+         metrics::histogram!("quad_buffer_apply").record(start.elapsed());
+@@ -343,7 +358,7 @@ impl TripleLayerQuadAllocatorTrait for HeapQuadAllocator {
+             _ => unreachable!(),
+         };
+ 
+-        quads.push(Box::new(BoxedQuad::default()));
++        quads.push(BoxedQuad::default());
+ 
+         let quad = quads.last_mut().unwrap();
+         Ok(QuadImpl::Boxed(quad))
+@@ -368,9 +383,8 @@ impl TripleLayerQuadAllocatorTrait for HeapQuadAllocator {
+         let src_quads: &[[Vertex; VERTICES_PER_CELL]] =
+             unsafe { std::slice::from_raw_parts(vertices.as_ptr().cast(), vertices.len() / 4) };
+ 
+-        for quad in src_quads {
+-            dest_quads.push(Box::new(BoxedQuad::from_vertices(quad)));
+-        }
++        dest_quads.reserve(src_quads.len());
++        dest_quads.extend(src_quads.iter().map(BoxedQuad::from_vertices));
+     }
+ }
+ 
 diff --git a/wezterm-gui/src/renderstate.rs b/wezterm-gui/src/renderstate.rs
 index 219d707f81b6616960f084baef44e7aab77e611b..bd96b285172e39ed46aafde00677a8789c7a12f3 100644
 --- a/wezterm-gui/src/renderstate.rs
@@ -1297,7 +1378,7 @@ index 3136f28e23d85c70d903a4a8b87d24f09b002c18..a7eff8c7f2afa9a551620a60dba155f9
              .context("paint_window_borders")?;
          drop(layers);
 diff --git a/wezterm-gui/src/termwindow/render/pane.rs b/wezterm-gui/src/termwindow/render/pane.rs
-index 4af46389d8cf8479f1de450902f95bfb9ff6f4d7..afff41366d7a638a3a874942a5467722fa1b1529 100644
+index 4af46389d8cf8479f1de450902f95bfb9ff6f4d7..a24aabde7c710343edbe49b6f706ced651c8529c 100644
 --- a/wezterm-gui/src/termwindow/render/pane.rs
 +++ b/wezterm-gui/src/termwindow/render/pane.rs
 @@ -34,7 +34,8 @@ impl crate::TermWindow {
@@ -1400,7 +1481,15 @@ index 4af46389d8cf8479f1de450902f95bfb9ff6f4d7..afff41366d7a638a3a874942a5467722
                              },
                              &mut TripleLayerQuadAllocator::Heap(&mut buf),
                          )
-@@ -644,6 +654,7 @@ impl crate::TermWindow {
+@@ -533,6 +543,7 @@ impl crate::TermWindow {
+ 
+                     buf.apply_to(self.layers)
+                         .context("HeapQuadAllocator::apply_to")?;
++                    buf.shrink_to_fit();
+ 
+                     let quad_value = LineQuadCacheValue {
+                         layers: buf,
+@@ -644,6 +655,7 @@ impl crate::TermWindow {
                  (pos.height as f32 * cell_height) + height_delta as f32
              },
          );

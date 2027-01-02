@@ -814,3 +814,76 @@ fn disabling_shell_preservation_invalidates_only_a_background_shell_launch() {
         }
     }
 }
+
+#[test]
+fn quick_terminal_paints_directly_only_when_stationary_and_fitting_inner() {
+    let bounds = Bounds {
+        x: 0.,
+        y: 0.,
+        width: 1000.,
+        height: 600.,
+    };
+    let edges = Edges {
+        border: 1.,
+        padding: WindowPadding::default(),
+        alignment: WindowContentAlignment::default(),
+    };
+    let layout = Layout::new(bounds, (0.8, 0.8), &edges, (10., 20.), 96);
+    let matching_dims = mux::renderable::RenderableDimensions {
+        cols: layout.size.cols,
+        viewport_rows: layout.size.rows,
+        ..Default::default()
+    };
+    let stationary = layout::Drawn {
+        layout,
+        size: (0.8, 0.8),
+        painted: layout,
+        origin: (layout.content.x, layout.content.y),
+        moving: false,
+    };
+    assert!(frame::can_paint_directly(&stationary, matching_dims));
+
+    let moving = layout::Drawn {
+        moving: true,
+        ..stationary
+    };
+    assert!(!frame::can_paint_directly(&moving, matching_dims));
+
+    let oversized_cols = mux::renderable::RenderableDimensions {
+        cols: layout.size.cols + 1,
+        ..matching_dims
+    };
+    assert!(!frame::can_paint_directly(&stationary, oversized_cols));
+
+    let oversized_rows = mux::renderable::RenderableDimensions {
+        viewport_rows: layout.size.rows + 1,
+        ..matching_dims
+    };
+    assert!(!frame::can_paint_directly(&stationary, oversized_rows));
+
+    let tiny = Layout::new(
+        Bounds {
+            x: 0.,
+            y: 0.,
+            width: 8.,
+            height: 8.,
+        },
+        (1., 1.),
+        &edges,
+        (10., 20.),
+        96,
+    );
+    let tiny_drawn = layout::Drawn {
+        layout: tiny,
+        size: (1., 1.),
+        painted: tiny,
+        origin: (tiny.content.x, tiny.content.y),
+        moving: false,
+    };
+    let tiny_dims = mux::renderable::RenderableDimensions {
+        cols: tiny.size.cols,
+        viewport_rows: tiny.size.rows,
+        ..Default::default()
+    };
+    assert!(!frame::can_paint_directly(&tiny_drawn, tiny_dims));
+}

@@ -183,3 +183,253 @@ fn rendering_and_interaction_changes_still_reach_the_gui() {
         assert!(result.changed_since(40));
     }
 }
+
+fn test_client_inner(overlay_lag_indicator: bool) -> std::sync::Arc<crate::domain::ClientInner> {
+    std::sync::Arc::new(crate::domain::ClientInner::new(
+        mux::domain::alloc_domain_id(),
+        crate::client::Client::for_test(),
+        None,
+        overlay_lag_indicator,
+        false,
+        None,
+    ))
+}
+
+fn test_renderable(overlay_lag_indicator: bool) -> super::RenderableState {
+    let inner = super::RenderableInner::new(
+        &test_client_inner(overlay_lag_indicator),
+        1,
+        1,
+        mux::renderable::RenderableDimensions {
+            cols: 80,
+            viewport_rows: 24,
+            scrollback_rows: 24,
+            physical_top: 0,
+            scrollback_top: 0,
+            dpi: 96,
+            pixel_width: 0,
+            pixel_height: 0,
+            reverse_video: false,
+        },
+        "test",
+        ratelim::RateLimiter::new(|_| 100),
+    );
+    super::RenderableState {
+        inner: std::cell::RefCell::new(inner),
+    }
+}
+
+#[test]
+fn line_cache_capacity_bounds_large_scrollback_and_respects_small_configs() {
+    assert_eq!(
+        super::line_cache_capacity(30_000, 60).get(),
+        super::MAX_CLIENT_CACHED_LINES
+    );
+    assert_eq!(super::line_cache_capacity(500, 60).get(), 500);
+    assert_eq!(super::line_cache_capacity(50, 24).get(), 128);
+    assert_eq!(super::line_cache_capacity(30_000, 700).get(), 1400);
+}
+
+#[test]
+fn make_all_stale_preserves_cache_capacity_and_evicts_old_rows() {
+    let state = test_renderable(false);
+    {
+        let mut inner = state.inner.borrow_mut();
+        inner.lines = lru::LruCache::new(std::num::NonZeroUsize::new(8).unwrap());
+        let config = config::configuration();
+        for row in 0..8 {
+            inner.put_line(row, line(&format!("row {row}"), 1), &config, None);
+        }
+        inner.make_all_stale();
+        assert_eq!(inner.lines.cap().get(), 8);
+        assert_eq!(inner.lines.len(), 8);
+        for row in 0..8 {
+            assert!(matches!(inner.lines.peek(&row), Some(LineEntry::Stale(_))));
+        }
+        for row in 8..32 {
+            inner.put_line(row, line(&format!("row {row}"), 2), &config, None);
+        }
+        assert_eq!(inner.lines.cap().get(), 8);
+        assert_eq!(inner.lines.len(), 8);
+        assert!(inner.lines.peek(&0).is_none());
+        assert!(inner.lines.peek(&31).is_some());
+    }
+}
+
+#[test]
+fn with_lines_mut_persists_appdata_allows_reentrancy_and_recovers_from_panic() {
+    use mux::pane::{Pane, WithPaneLines};
+    use std::sync::Arc;
+    use wezterm_term::{StableRowIndex, TerminalSize};
+
+    promise::spawn::set_schedulers(Box::new(drop), Box::new(drop));
+    let pane = super::ClientPane::new(
+        &test_client_inner(false),
+        1,
+        1,
+        TerminalSize {
+            rows: 24,
+            cols: 80,
+            ..TerminalSize::default()
+        },
+        "test",
+    );
+    {
+        let renderable = pane.renderable.lock();
+        let mut inner = renderable.inner.borrow_mut();
+        let config = config::configuration();
+        for row in 0..3 {
+            inner.put_line(row, line(&format!("line {row}"), 1), &config, None);
+        }
+    }
+
+    struct AttachAndReentrantCheck<'a> {
+        pane: &'a super::ClientPane,
+        retained: &'a mut Vec<Arc<u64>>,
+        saw_existing: usize,
+    }
+    impl WithPaneLines for AttachAndReentrantCheck<'_> {
+        fn with_lines_mut(&mut self, first_row: StableRowIndex, lines: &mut [&mut Line]) {
+            // Re-entering ClientPane::get_metadata must not deadlock on renderable.
+            let _ = self.pane.get_metadata();
+            for (idx, line) in lines.iter().enumerate() {
+                if let Some(app) = line.get_appdata() {
+                    assert_eq!(
+                        app.downcast_ref::<u64>(),
+                        Some(&((first_row + idx as isize) as u64))
+                    );
+                    self.saw_existing += 1;
+                } else {
+                    let state = Arc::new((first_row + idx as isize) as u64);
+                    line.set_appdata(Arc::clone(&state));
+                    self.retained.push(state);
+                }
+            }
+        }
+    }
+
+    let mut retained = Vec::new();
+    let mut first = AttachAndReentrantCheck {
+        pane: &pane,
+        retained: &mut retained,
+        saw_existing: 0,
+    };
+    pane.with_lines_mut(0..3, &mut first);
+    assert_eq!(first.saw_existing, 0);
+
+    let mut second = AttachAndReentrantCheck {
+        pane: &pane,
+        retained: &mut retained,
+        saw_existing: 0,
+    };
+    pane.with_lines_mut(0..3, &mut second);
+    assert_eq!(
+        second.saw_existing, 3,
+        "appdata must persist across renders"
+    );
+
+    // Panicking inside the callback must still restore all lines to the cache.
+    struct Panicking;
+    impl WithPaneLines for Panicking {
+        fn with_lines_mut(&mut self, _first_row: StableRowIndex, _lines: &mut [&mut Line]) {
+            panic!("simulated callback panic");
+        }
+    }
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        pane.with_lines_mut(0..3, &mut Panicking);
+    }));
+    assert!(result.is_err());
+
+    let mut after_panic = AttachAndReentrantCheck {
+        pane: &pane,
+        retained: &mut retained,
+        saw_existing: 0,
+    };
+    pane.with_lines_mut(0..3, &mut after_panic);
+    assert_eq!(after_panic.saw_existing, 3);
+}
+
+#[test]
+fn with_lines_mut_respects_concurrent_invalidation_and_keeps_lag_overlay_ephemeral() {
+    let state = test_renderable(true);
+    {
+        let mut inner = state.inner.borrow_mut();
+        let config = config::configuration();
+        inner.put_line(0, line("hello", 1), &config, None);
+        inner.put_line(1, line("world", 1), &config, None);
+        // Make the pane tardy so row 0 (physical_top) gets the temporary lag overlay.
+        inner.last_recv_time = Instant::now() - Duration::from_secs(10);
+        inner.last_send_time = Instant::now();
+    }
+
+    let taken = state.take_lines_for_mut(0..2);
+    assert!(
+        taken.lines[0].as_str().contains("since last response"),
+        "top row should show lag indicator while tardy"
+    );
+    assert_eq!(taken.lines[1].as_str(), "world");
+
+    // Simulate make_all_stale running while lines are leased out.
+    state.inner.borrow_mut().make_all_stale();
+    state.restore_lines_after_mut(taken);
+
+    let inner = state.inner.borrow();
+    match inner.lines.peek(&0) {
+        Some(LineEntry::Stale(l)) => {
+            assert_eq!(l.as_str(), "hello", "lag overlay must not leak into cache");
+        }
+        other => panic!("expected Stale(hello) on row 0, got {:?}", other),
+    }
+    assert!(
+        matches!(inner.lines.peek(&1), Some(LineEntry::Stale(_))),
+        "row 1 must be restored as Stale after concurrent make_all_stale"
+    );
+}
+
+#[test]
+fn apply_hyperlinks_scans_unscanned_lines_in_place_without_disturbing_scanned_lines() {
+    use std::sync::Arc;
+    use termwiz::hyperlink::Rule;
+
+    let state = test_renderable(false);
+    let rule = Rule::new(r"https://\S+", "$0").unwrap();
+    let retained = Arc::new(99u64);
+    {
+        let mut inner = state.inner.borrow_mut();
+        let unscanned = line("visit https://example.com today", 1);
+        inner.lines.put(0, LineEntry::Line(unscanned));
+
+        let mut already_scanned = line("plain text", 1);
+        already_scanned.scan_and_create_hyperlinks(&[rule.clone()]);
+        already_scanned.set_appdata(Arc::clone(&retained));
+        inner.lines.put(1, LineEntry::Line(already_scanned));
+    }
+
+    state.apply_hyperlinks(0..3, &[rule]);
+
+    let inner = state.inner.borrow();
+    match inner.lines.peek(&0) {
+        Some(LineEntry::Line(l)) => {
+            assert!(
+                l.has_hyperlink(),
+                "unscanned line should gain hyperlink in place"
+            );
+        }
+        other => panic!("expected scanned Line on row 0, got {:?}", other),
+    }
+    match inner.lines.peek(&1) {
+        Some(LineEntry::Line(l)) => {
+            assert_eq!(
+                l.get_appdata()
+                    .and_then(|a| a.downcast_ref::<u64>().copied()),
+                Some(99),
+                "already-scanned line must remain untouched"
+            );
+        }
+        other => panic!("expected untouched Line on row 1, got {:?}", other),
+    }
+    assert!(
+        inner.lines.peek(&2).is_none(),
+        "apply_hyperlinks must not synthesize or fetch missing rows"
+    );
+}
