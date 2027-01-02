@@ -23,3 +23,13 @@
 | Lua capability | `wezterm.mux.supports_local_pane_layout`; `wezterm.mux.local_pane_layout_domains` = `{ "tls", "unix", "ssh" }` |
 | Client-pane metadata | `pane:get_metadata().remote_pane_id`; ID on the immediately connected mux |
 | Reattachment | Live TLS reconnects retain panes unless the server restarted; unix/SSH disconnects close their panes; the next attach adopts orphaned `__backing:<host>` tabs into `__detached` |
+
+## Clipboard
+
+| Name | Value |
+| --- | --- |
+| Paste | Programs read the clipboard with an OSC 52 query (`OSC 52 ; c ; ?`), in local and remote panes alike |
+| Reader | The GUI or iOS app typed at last; only dot-term clients are asked |
+| Allowed | The pane being typed into, in the focused window; any other query gets an empty reply at once |
+| Relays | `GetClipboard` is pushed hop by hop; the reply returns as pane input |
+| Neovim | `vim.g.clipboard = "osc52"` |

@@ -100,6 +100,10 @@ final class HostSession: Identifiable {
             previews[pane] = nil
         case .clipboard(let text):
             UIPasteboard.general.string = text
+        case .clipboardQuery(let pane, let primary):
+            let isShown = observers[pane] != nil && UIApplication.shared.applicationState == .active
+            try? client.answerClipboard(
+                paneId: pane, primary: primary, text: isShown ? UIPasteboard.general.string : nil)
         case .bell, .failed:
             break
         }

@@ -1,5 +1,5 @@
 diff --git a/wezterm-client/src/client.rs b/wezterm-client/src/client.rs
-index df3351365d125f21db6bc987fcbf4d3a61fefe5f..bae3b991c79053b5a3673819df461a5cb31bb090 100644
+index df3351365d125f21db6bc987fcbf4d3a61fefe5f..e2f16c5739c78afd5718ccb98dad12a06c19ca22 100644
 --- a/wezterm-client/src/client.rs
 +++ b/wezterm-client/src/client.rs
 @@ -141,11 +141,16 @@ async fn process_unilateral_inner_async(
@@ -19,7 +19,18 @@ index df3351365d125f21db6bc987fcbf4d3a61fefe5f..bae3b991c79053b5a3673819df461a5c
          None => {
              log::debug!("got {decoded:?}, pane not found locally, resync");
              client_domain.resync().await?;
-@@ -671,7 +676,7 @@ impl Reconnectable {
+@@ -297,6 +302,10 @@ fn process_unilateral(
+             .detach();
+             return Ok(());
+         }
++        Pdu::GetClipboard(GetClipboard { pane_id, selection }) => {
++            crate::clipboard::query(local_domain_id, *pane_id, *selection);
++            return Ok(());
++        }
+         Pdu::TabResized(_) | Pdu::TabAddedToWindow(_) => {
+             log::trace!("resync due to {:?}", decoded.pdu);
+             promise::spawn::spawn_into_main_thread(async move {
+@@ -671,7 +680,7 @@ impl Reconnectable {
      /// any given shell syntax will help us provide a more meaningful
      /// message to the user.
      fn wezterm_bin_path(path: &Option<String>) -> String {
@@ -28,7 +39,7 @@ index df3351365d125f21db6bc987fcbf4d3a61fefe5f..bae3b991c79053b5a3673819df461a5c
      }
  
      fn ssh_connect(
-@@ -1038,6 +1043,19 @@ impl Reconnectable {
+@@ -1038,6 +1047,19 @@ impl Reconnectable {
  }
  
  impl Client {
@@ -48,11 +59,12 @@ index df3351365d125f21db6bc987fcbf4d3a61fefe5f..bae3b991c79053b5a3673819df461a5c
      fn new(local_domain_id: Option<DomainId>, mut reconnectable: Reconnectable) -> Self {
          let client_domain_config = reconnectable.config.clone();
          let is_reconnectable = reconnectable.reconnectable();
-@@ -1340,8 +1358,33 @@ impl Client {
+@@ -1340,8 +1362,34 @@ impl Client {
  
      rpc!(ping, Ping = (), Pong);
      rpc!(list_panes, ListPanes = (), ListPanesResponse);
 +    rpc!(get_mux_session, GetMuxSession = (), GetMuxSessionResponse);
++    rpc!(serve_clipboard, ServeClipboard = (), UnitResponse);
 +    rpc!(
 +        get_pane_close_info,
 +        GetPaneCloseInfo,
@@ -83,7 +95,7 @@ index df3351365d125f21db6bc987fcbf4d3a61fefe5f..bae3b991c79053b5a3673819df461a5c
          move_pane_to_new_tab,
          MovePaneToNewTab,
 diff --git a/wezterm-client/src/domain.rs b/wezterm-client/src/domain.rs
-index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539c25a6526 100644
+index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..5f8f2c45902d546e3f46efaa053fc7d3d7a3c39c 100644
 --- a/wezterm-client/src/domain.rs
 +++ b/wezterm-client/src/domain.rs
 @@ -17,6 +17,14 @@ use std::collections::{HashMap, HashSet};
@@ -158,18 +170,19 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539
              local_domain_id,
          }
      }
-@@ -466,8 +489,8 @@ impl ClientDomain {
+@@ -466,8 +489,9 @@ impl ClientDomain {
      pub async fn reattach(domain_id: DomainId, ui: ConnectionUI) -> anyhow::Result<()> {
          let inner = Self::get_client_inner_for_domain(domain_id)?;
  
 -        let panes = inner.client.list_panes().await?;
 -        Self::process_pane_list(inner, panes, None)?;
 +        backing::follow_restart(&inner).await;
++        inner.client.offer_clipboard().await;
 +        Self::resync_inner(inner).await?;
  
          ui.close();
          Ok(())
-@@ -475,8 +498,7 @@ impl ClientDomain {
+@@ -475,8 +499,7 @@ impl ClientDomain {
  
      pub async fn resync(&self) -> anyhow::Result<()> {
          if let Some(inner) = self.inner() {
@@ -179,7 +192,7 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539
          }
          Ok(())
      }
-@@ -505,7 +527,13 @@ impl ClientDomain {
+@@ -505,7 +528,13 @@ impl ClientDomain {
          inner: Arc<ClientInner>,
          panes: ListPanesResponse,
          mut primary_window_id: Option<WindowId>,
@@ -193,7 +206,7 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539
          let mux = Mux::get();
          log::debug!(
              "domain {}: ListPanes result {:#?}",
-@@ -536,6 +564,7 @@ impl ClientDomain {
+@@ -536,6 +565,7 @@ impl ClientDomain {
              .keys()
              .copied()
              .collect();
@@ -201,7 +214,7 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539
  
          for (tabroot, tab_title) in panes.tabs.into_iter().zip(panes.tab_titles.iter()) {
              let root_size = match tabroot.root_size() {
-@@ -580,9 +609,14 @@ impl ClientDomain {
+@@ -580,9 +610,14 @@ impl ClientDomain {
                  tab.sync_with_pane_tree(root_size, tabroot, |entry| {
                      workspace.replace(entry.workspace.clone());
                      remote_panes_to_forget.remove(&entry.pane_id);
@@ -217,7 +230,7 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539
                              None => {
                                  // We likely decided that we hit EOF on the tab and
                                  // removed it from the mux.  Let's add it back, but
-@@ -619,28 +653,32 @@ impl ClientDomain {
+@@ -619,28 +654,32 @@ impl ClientDomain {
                  });
  
                  if let Some(local_window_id) = inner.remote_to_local_window(remote_window_id) {
@@ -266,7 +279,7 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539
                      {
                          // Yes! We can use this window
                          log::debug!(
-@@ -671,10 +709,9 @@ impl ClientDomain {
+@@ -671,10 +710,9 @@ impl ClientDomain {
  
          for (remote_window_id, window_title) in panes.window_titles {
              if let Some(local_window_id) = inner.remote_to_local_window(remote_window_id) {
@@ -280,7 +293,7 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539
              }
          }
  
-@@ -704,6 +741,8 @@ impl ClientDomain {
+@@ -704,6 +742,8 @@ impl ClientDomain {
              }
          }
  
@@ -289,7 +302,7 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539
          Ok(())
      }
  
-@@ -712,6 +751,7 @@ impl ClientDomain {
+@@ -712,6 +752,7 @@ impl ClientDomain {
          client: Client,
          panes: ListPanesResponse,
          primary_window_id: Option<WindowId>,
@@ -297,7 +310,7 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539
      ) -> anyhow::Result<()> {
          let mux = Mux::get();
          let domain = mux
-@@ -728,10 +768,14 @@ impl ClientDomain {
+@@ -728,10 +769,14 @@ impl ClientDomain {
              client,
              threshold,
              overlay_lag_indicator,
@@ -313,7 +326,7 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539
  
          Ok(())
      }
-@@ -753,11 +797,11 @@ impl Domain for ClientDomain {
+@@ -753,11 +798,11 @@ impl Domain for ClientDomain {
  
      async fn spawn_pane(
          &self,
@@ -329,7 +342,7 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539
      }
  
      /// Forward the request to the remote; we need to translate the local ids
-@@ -769,6 +813,9 @@ impl Domain for ClientDomain {
+@@ -769,6 +814,9 @@ impl Domain for ClientDomain {
          window_id: Option<WindowId>,
          workspace_for_new_window: Option<String>,
      ) -> anyhow::Result<Option<(Arc<Tab>, WindowId)>> {
@@ -339,7 +352,7 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539
          let inner = self
              .inner()
              .ok_or_else(|| anyhow!("domain is not attached"))?;
-@@ -821,10 +868,17 @@ impl Domain for ClientDomain {
+@@ -821,10 +869,17 @@ impl Domain for ClientDomain {
          command_dir: Option<String>,
          window: WindowId,
      ) -> anyhow::Result<Arc<Tab>> {
@@ -357,7 +370,7 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539
          let workspace = Mux::get().active_workspace();
  
          let result = inner
-@@ -867,15 +921,17 @@ impl Domain for ClientDomain {
+@@ -867,15 +922,17 @@ impl Domain for ClientDomain {
          pane_id: PaneId,
          split_request: SplitRequest,
      ) -> anyhow::Result<Arc<dyn Pane>> {
@@ -378,7 +391,7 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539
          let local_pane = mux
              .get_pane(pane_id)
              .ok_or_else(|| anyhow!("pane_id {} is invalid", pane_id))?;
-@@ -888,9 +944,12 @@ impl Domain for ClientDomain {
+@@ -888,9 +945,12 @@ impl Domain for ClientDomain {
                  command,
                  command_dir,
              } => (command, command_dir, None),
@@ -392,7 +405,7 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539
          let result = inner
              .client
              .split_pane(SplitPane {
-@@ -903,32 +962,16 @@ impl Domain for ClientDomain {
+@@ -903,32 +963,16 @@ impl Domain for ClientDomain {
              })
              .await?;
  
@@ -432,7 +445,7 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539
          if self.state() == DomainState::Attached {
              // Already attached
              return Ok(());
-@@ -936,6 +979,7 @@ impl Domain for ClientDomain {
+@@ -936,6 +980,7 @@ impl Domain for ClientDomain {
  
          let domain_id = self.local_domain_id;
          let config = self.config.clone();
@@ -440,17 +453,18 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539
  
          let activity = mux::activity::Activity::new();
          let ui = ConnectionUI::with_params(ConnectionUIParams {
-@@ -966,7 +1010,8 @@ impl Domain for ClientDomain {
+@@ -966,7 +1011,9 @@ impl Domain for ClientDomain {
                  .await?;
  
                  ui.output_str("Checking server version\n");
 -                client.verify_version_compat(&ui).await?;
 +                let version = client.verify_version_compat(&ui).await?;
 +                let server = backing::server_identity(local_pane_layout, &client, &version).await;
++                client.offer_clipboard().await;
  
                  ui.output_str("Version check OK!  Requesting pane list...\n");
                  let panes = client.list_panes().await?;
-@@ -974,7 +1019,7 @@ impl Domain for ClientDomain {
+@@ -974,7 +1021,7 @@ impl Domain for ClientDomain {
                      "Server has {} tabs.  Attaching to local UI...\n",
                      panes.tabs.len()
                  ));
@@ -460,10 +474,12 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539
          })
          .await
 diff --git a/wezterm-client/src/lib.rs b/wezterm-client/src/lib.rs
-index 073521152252924465dc4914ea4c7313d3b7357c..edbd954b9342e1e040ef5fa96fa48a6b6f1ed7c8 100644
+index 073521152252924465dc4914ea4c7313d3b7357c..ffdd33e76a34f887821a3166c527b198dc0c7ac7 100644
 --- a/wezterm-client/src/lib.rs
 +++ b/wezterm-client/src/lib.rs
-@@ -2,3 +2,4 @@ pub mod client;
+@@ -1,4 +1,6 @@
+ pub mod client;
++mod clipboard;
  pub mod discovery;
  pub mod domain;
  pub mod pane;

@@ -1,4 +1,4 @@
-//! Project requests: close policy, location, adoption, replacement and spawning beside a pane.
+use crate::sessionhandler::PduSender;
 use anyhow::anyhow;
 use codec::*;
 use mux::client::ClientId;
@@ -9,7 +9,6 @@ use portable_pty::CommandBuilder;
 use promise::spawn::spawn_into_main_thread;
 use std::sync::Arc;
 
-/// Commands relayed from another host keep only explicit variables, as SSH domains do.
 pub(crate) fn rebase_relayed(spawn: &mut SpawnV2) {
     if !spawn.workspace.starts_with(mux::BACKING_WORKSPACE_PREFIX) {
         return;
@@ -32,12 +31,18 @@ pub(crate) fn rebase_relayed(spawn: &mut SpawnV2) {
     spawn.command = Some(command);
 }
 
+pub(crate) fn clipboard_reader(sender: PduSender) -> mux::clipboard::ClientReader {
+    mux::clipboard::ClientReader::new(Arc::new(move |pane_id, selection| {
+        let pdu = Pdu::GetClipboard(GetClipboard { pane_id, selection });
+        sender.send(DecodedPdu { pdu, serial: 0 }).is_ok()
+    }))
+}
+
 pub(crate) fn schedule<SND>(pdu: Pdu, send_response: SND, client_id: Option<Arc<ClientId>>)
 where
     SND: Fn(anyhow::Result<Pdu>) + Send + 'static,
 {
     spawn_into_main_thread(async move {
-        // Within this turn, as `SendKeyDown` does, so a later key cannot overtake it.
         if let Pdu::SendKeyDownIfBusy(request) = pdu {
             return key_down_if_busy(request, send_response);
         }
@@ -46,7 +51,6 @@ where
     .detach();
 }
 
-/// The owner sends the key only if closing the pane would prompt; a relay asks further along.
 fn key_down_if_busy<SND>(request: SendKeyDownIfBusy, send_response: SND)
 where
     SND: Fn(anyhow::Result<Pdu>) + Send + 'static,
@@ -140,7 +144,6 @@ fn mux_session() -> &'static str {
     })
 }
 
-/// The owner's local policy, via relays; a gone pane needs no prompt, a silent owner keeps it.
 async fn close_info(pane_id: PaneId) -> GetPaneCloseInfoResponse {
     let Some(pane) = Mux::get().get_pane(pane_id) else {
         return GetPaneCloseInfoResponse::default();
@@ -166,7 +169,6 @@ async fn close_info(pane_id: PaneId) -> GetPaneCloseInfoResponse {
     GetPaneCloseInfoResponse { prompt, process }
 }
 
-/// A pane this server merely relays belongs to the machine further along the chain.
 async fn pane_location(pane_id: Option<PaneId>) -> anyhow::Result<GetPaneLocationResponse> {
     let mux = Mux::get();
     let pane = pane_id
@@ -217,7 +219,6 @@ async fn replace_pane(
     }))
 }
 
-/// The pane's own domain spawns, so a relayed pane's program runs on its real host.
 async fn spawn_beside_pane(
     request: SpawnBesidePane,
     client_id: Option<Arc<ClientId>>,
@@ -243,3 +244,7 @@ async fn spawn_beside_pane(
         size: tab.get_size(),
     }))
 }
+
+#[cfg(test)]
+#[path = "../tests/dot_term/clipboard.rs"]
+mod clipboard_tests;

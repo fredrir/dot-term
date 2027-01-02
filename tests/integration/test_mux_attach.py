@@ -1,4 +1,3 @@
-"""Fresh TLS and proxied unix-domain shells retain the caller's local split tree."""
 
 import concurrent.futures
 import json
@@ -27,7 +26,6 @@ def wait_for(condition):
 
 @pytest.fixture
 def attach_root():
-    # Keep Unix sockets below macOS's path-length limit.
     with tempfile.TemporaryDirectory(prefix="vt-attach-", dir="/tmp") as directory:
         yield Path(directory)
 
@@ -86,7 +84,6 @@ def test_tls_replacement_preserves_siblings_and_closes_independently(mux_pair):
     assert geometry(next(p for p in panes if p["pane_id"] == fresh)) == geometry(before[right])
     assert len(remote.panes()) == 2
 
-    # A second route to the same server must not import another copy of its panes.
     second = int(local.cli("replace-pane", "--pane-id", left, "--domain-name", "peer-alt"))
     sibling = int(local.cli("split-pane", "--pane-id", fresh, "--right"))
     local.cli("adjust-pane-size", "--pane-id", sibling, "--amount", 3, "Left")
@@ -99,7 +96,6 @@ def test_tls_replacement_preserves_siblings_and_closes_independently(mux_pair):
     remote_panes = wait_for(lambda: len(p := remote.panes()) == 3 and p)
     assert existing in {p["pane_id"] for p in remote_panes}
 
-    # Returning to this computer creates a local shell in the same slot.
     before_return = next(p for p in panes if p["pane_id"] == second)
     returned = int(local.cli("replace-pane", "--pane-id", second, "--domain-name", "local"))
     panes = wait_for(lambda: len(p := local.cli.panes()) == 2 and p)
@@ -124,7 +120,6 @@ def test_unix_proxy_replacement_preserves_siblings_and_closes_independently(mux_
     )
     assert len(remote.panes()) == 1
 
-    # A second proxied shell reuses the attachment instead of importing the first.
     second = int(local.cli("split-pane", "--pane-id", fresh, "--right"))
     panes = wait_for(lambda: len(p := local.cli.panes()) == 3 and p)
     assert {p["pane_id"] for p in panes} == {left, fresh, second}
@@ -135,7 +130,6 @@ def test_unix_proxy_replacement_preserves_siblings_and_closes_independently(mux_
     assert {p["pane_id"] for p in panes} == {left, second}
     wait_for(lambda: len(remote.panes()) == 1)
 
-    # The proxied domain is not served, so local shells keep the served socket.
     command = ("/bin/sh", "-c", 'echo "<$WEZTERM_UNIX_SOCKET>"; exec sleep 30')
     probe = int(local.cli("spawn", "--new-window", "--", *command))
     wait_for(lambda: f"<{local.socket}>" in local.cli("get-text", "--pane-id", probe))
@@ -144,7 +138,6 @@ def test_unix_proxy_replacement_preserves_siblings_and_closes_independently(mux_
 def test_shared_mux_concurrent_spawns_do_not_duplicate_proxies(mux_pair):
     local, remote = mux_pair
     source = int(local.cli("spawn", "--new-window"))
-    # Attach before concurrent requests so this exercises spawn/resync ordering.
     spawned = [int(local.cli("spawn", "--pane-id", source, "--domain-name", "shared"))]
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         spawned += list(
@@ -196,7 +189,6 @@ def test_first_attach_adds_no_tab_to_the_callers_window(mux_pair, domain):
     (tab,) = {p["tab_id"] for p in local.cli.panes()}
     seen = set()
     with concurrent.futures.ThreadPoolExecutor() as pool:
-        # The default shell never reports readiness, so the replacement stays in flight a second.
         result = pool.submit(
             local.cli,
             "replace-pane",
@@ -241,7 +233,6 @@ def test_replacement_keeps_old_screen_until_prompt_ready(mux_pair, tmp_path, dom
     local, _ = mux_pair
     source = int(local.cli("spawn", "--new-window"))
     if domain != "local":
-        # Connect first: the authentication UI is separate from a warm host switch.
         local.cli.adoptable(domain)
         wait_for(lambda: {p["pane_id"] for p in local.cli.panes()} == {source})
     before = local.cli.panes()
@@ -276,7 +267,6 @@ def test_replacement_keeps_old_screen_until_prompt_ready(mux_pair, tmp_path, dom
             }, observed
             assert not result.done()
         finally:
-            # Release the shell even when an assertion fails.
             gate.touch()
         fresh = int(result.result(timeout=10))
     assert "READY_PROMPT" in local.cli("get-text", "--pane-id", fresh)
@@ -369,7 +359,6 @@ def test_racing_focus_changes_settle(mux_pair, tls_server, domain):
         for pane in (left, right)
     ]
     local.cli("activate-pane", "--pane-id", panes[-1])
-    # Stale echoes of both requests used to flip focus between the panes forever.
     os.kill(tls_server.process.pid, signal.SIGSTOP)
     try:
         for pane in panes:
@@ -405,8 +394,6 @@ def test_shared_client_removal_does_not_resize_an_unaffected_sibling(mux_pair):
     local.cli("spawn", "--new-window", "--domain-name", "shared")
     wait_for(lambda: len(local.cli.panes()) == 3)
 
-    # Remote notifications can reach a shared client before its replacement
-    # tree. Pruning the old proxy must not send its interim expansion upstream.
     for iteration in range(6):
         prior = {p["pane_id"] for p in local.cli.panes()}
         prompt = f"READY_{iteration}"
@@ -428,7 +415,6 @@ def test_shared_client_removal_does_not_resize_an_unaffected_sibling(mux_pair):
             )
         )
         (proxy,) = {p["pane_id"] for p in updated} - prior
-        # The first read after the tree changes must already contain the prompt.
         assert prompt in local.cli("get-text", "--pane-id", proxy)
         source = replacement
         panes = remote.panes()
@@ -450,12 +436,10 @@ def test_restarted_mux_restores_its_backing_tabs_as_detached(mux_pair, domain, a
     wait_for(lambda: "restored-marker" in remote("get-text", "--pane-id", backing["pane_id"]))
 
     local.restart()
-    # Listing attaches the domain, which restores the orphan before listing what remains.
     assert local.cli.adoptable(domain) == []
     (restored,) = [p for p in local.cli.panes() if p["workspace"] == "__detached"]
     wait_for(lambda: "restored-marker" in local.cli("get-text", "--pane-id", restored["pane_id"]))
     if alternate:
-        # Another route to the same server must not restore a second copy.
         assert local.cli.adoptable(alternate) == []
         assert len([p for p in local.cli.panes() if p["workspace"] == "__detached"]) == 1
 
@@ -513,6 +497,24 @@ def test_adoption_skips_panes_the_server_only_relays(mux_pair, wezterm_binaries,
         observer.close()
 
 
+@pytest.mark.parametrize("domain", ["local", "peer", "proxied"])
+def test_clipboard_query_without_a_reader_is_refused_at_once(mux_pair, domain):
+    local, _ = mux_pair
+    source = int(local.cli("spawn", "--new-window"))
+    query = (
+        r"stty raw -echo min 0 time 50 && printf '\033]52;c;?\033\\'"
+        r" && reply=$(dd bs=64 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+        r' && stty sane && echo "reply=$reply" && exec sleep 60'
+    )
+    asking = int(
+        local.cli(
+            "spawn", "--pane-id", source, "--domain-name", domain, "--", "/bin/sh", "-c", query
+        )
+    )
+    refused = "reply=" + b"\x1b]52;c;\x1b\\".hex()
+    wait_for(lambda: refused in local.cli("get-text", "--pane-id", asking))
+
+
 @pytest.mark.parametrize("lines", [3000, 3539])
 def test_relayed_scrollback_reaches_a_client_of_the_relaying_mux(
     mux_pair, wezterm_binaries, isolated_env, lines
@@ -521,10 +523,8 @@ def test_relayed_scrollback_reaches_a_client_of_the_relaying_mux(
     source = int(local.cli("spawn", "--new-window"))
     burst = ("/bin/sh", "-c", f"seq 1 {lines}; exec sleep 60")
     relayed = int(local.cli("spawn", "--pane-id", source, "--domain-name", "proxied", "--", *burst))
-    # Reading only the viewport leaves the scrollback uncached on the relaying mux.
     wait_for(lambda: f"\n{lines}" in local.cli("get-text", "--pane-id", relayed))
 
-    # A GUI attaches to its localmux the same way: an ordinary client domain.
     observer = observer_of(local, wezterm_binaries, isolated_env, local_pane_layout=False)
     try:
         observer.cli("spawn", "--new-window", "--domain-name", "hop")
@@ -555,7 +555,6 @@ def test_idle_replacement_reports_its_directory_to_a_client_of_the_owning_mux(
     try:
         observer.cli("spawn", "--new-window", "--domain-name", "hop")
         (source,) = wait_for(lambda: [p["pane_id"] for p in local.cli.panes()])
-        # The directory is reported before readiness; afterwards the shell stays silent.
         shell = (
             'mkdir -p "$1" && cd "$1"'
             ' && printf "\\033]7;file://%s%s\\033\\\\" "$(hostname)" "$PWD"'

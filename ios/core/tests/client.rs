@@ -1,4 +1,4 @@
-use codec::{ErrorResponse, GetCodecVersionResponse, PaneRemoved};
+use codec::{ErrorResponse, GetClipboard, GetCodecVersionResponse, PaneRemoved};
 
 use super::*;
 
@@ -59,4 +59,41 @@ fn server_errors_are_reported() {
             reason: "no such pane".into()
         }]
     );
+}
+
+fn sent(client: &MuxClient) -> Vec<Pdu> {
+    let mut bytes = client.take_outbound();
+    std::iter::from_fn(|| decode_next(&mut bytes).unwrap())
+        .map(|decoded| decoded.pdu)
+        .collect()
+}
+
+#[test]
+fn clipboard_queries_are_offered_and_answered_as_pane_input() {
+    let client = MuxClient::new("phone".into());
+    client.receive(frame(version(CODEC_VERSION), 1)).unwrap();
+    assert!(sent(&client).contains(&Pdu::ServeClipboard(ServeClipboard {})));
+
+    let query = Pdu::GetClipboard(GetClipboard {
+        pane_id: 7,
+        selection: ClipboardSelection::Clipboard,
+    });
+    let asked = MuxEvent::ClipboardQuery {
+        pane_id: 7,
+        primary: false,
+    };
+    assert_eq!(client.receive(frame(query, 0)).unwrap(), [asked]);
+
+    let reply = |data: &str| {
+        [Pdu::WriteToPane(WriteToPane {
+            pane_id: 7,
+            data: data.into(),
+        })]
+    };
+    client
+        .answer_clipboard(7, false, Some("text".into()))
+        .unwrap();
+    assert_eq!(sent(&client), reply("\x1b]52;c;dGV4dA==\x1b\\"));
+    client.answer_clipboard(7, true, None).unwrap();
+    assert_eq!(sent(&client), reply("\x1b]52;p;\x1b\\"));
 }

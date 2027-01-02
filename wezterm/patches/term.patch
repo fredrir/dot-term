@@ -1,0 +1,54 @@
+diff --git a/term/src/terminal.rs b/term/src/terminal.rs
+index 4edaa7c59c90913ed190249e0ea2f64448b5a7a8..746cfc322e3f3434783a0b57497ebf196b2bc510 100644
+--- a/term/src/terminal.rs
++++ b/term/src/terminal.rs
+@@ -16,6 +16,11 @@ pub trait Clipboard: Send + Sync {
+         selection: ClipboardSelection,
+         data: Option<String>,
+     ) -> anyhow::Result<()>;
++
++    /// Whether a reader will answer an OSC 52 query, with a reply on the pane's input.
++    fn query_contents(&self, _selection: ClipboardSelection) -> bool {
++        false
++    }
+ }
+ 
+ impl Clipboard for Box<dyn Clipboard> {
+@@ -26,6 +31,10 @@ impl Clipboard for Box<dyn Clipboard> {
+     ) -> anyhow::Result<()> {
+         self.as_ref().set_contents(selection, data)
+     }
++
++    fn query_contents(&self, selection: ClipboardSelection) -> bool {
++        self.as_ref().query_contents(selection)
++    }
+ }
+ 
+ pub trait DeviceControlHandler: Send + Sync {
+diff --git a/term/src/terminalstate/mod.rs b/term/src/terminalstate/mod.rs
+index 13f29b33760e6f6153de37fb60c2599c9a1f6838..cce127511ce98e0fd3690e42372059ff66d7560f 100644
+--- a/term/src/terminalstate/mod.rs
++++ b/term/src/terminalstate/mod.rs
+@@ -26,6 +26,7 @@ use wezterm_escape_parser::csi::{
+ use wezterm_escape_parser::{OneBased, OperatingSystemCommand, CSI};
+ use wezterm_surface::{CursorShape, CursorVisibility, SequenceNo};
+ 
++mod clipboard;
+ mod image;
+ mod iterm;
+ mod keyboard;
+diff --git a/term/src/terminalstate/performer.rs b/term/src/terminalstate/performer.rs
+index bb8424968108becaaa77480221b08b5c018a4b8b..307558c94a7e49fa077a0b6b8e680ee33df55b72 100644
+--- a/term/src/terminalstate/performer.rs
++++ b/term/src/terminalstate/performer.rs
+@@ -794,7 +794,9 @@ impl<'a> Performer<'a> {
+                 let selection = selection_to_selection(selection);
+                 self.set_clipboard_contents(selection, None).ok();
+             }
+-            OperatingSystemCommand::QuerySelection(_) => {}
++            OperatingSystemCommand::QuerySelection(selection) => {
++                self.query_selection(selection_to_selection(selection));
++            }
+             OperatingSystemCommand::SetSelection(selection, selection_data) => {
+                 let selection = selection_to_selection(selection);
+                 match self.set_clipboard_contents(selection, Some(selection_data)) {

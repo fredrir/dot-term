@@ -1,5 +1,5 @@
 diff --git a/codec/src/lib.rs b/codec/src/lib.rs
-index 8aed584c2d4aa46b949ab53605774fe762fa0d34..962800e2816e66a5be75663d476725fdfd9f895a 100644
+index 8aed584c2d4aa46b949ab53605774fe762fa0d34..ef9cff074f786719e5219487fbc2bce75047781d 100644
 --- a/codec/src/lib.rs
 +++ b/codec/src/lib.rs
 @@ -37,6 +37,9 @@ use thiserror::Error;
@@ -12,7 +12,7 @@ index 8aed584c2d4aa46b949ab53605774fe762fa0d34..962800e2816e66a5be75663d476725fd
  #[derive(Error, Debug)]
  #[error("Corrupt Response: {0}")]
  pub struct CorruptResponse(String);
-@@ -503,6 +506,23 @@ pdu! {
+@@ -503,6 +506,25 @@ pdu! {
      GetPaneDirection: 60,
      GetPaneDirectionResponse: 61,
      AdjustPaneSize: 62,
@@ -33,10 +33,12 @@ index 8aed584c2d4aa46b949ab53605774fe762fa0d34..962800e2816e66a5be75663d476725fd
 +    SendKeyDownIfBusyResponse: 80,
 +    GetMuxSession: 81,
 +    GetMuxSessionResponse: 82,
++    ServeClipboard: 83,
++    GetClipboard: 84,
  }
  
  impl Pdu {
-@@ -513,6 +533,7 @@ impl Pdu {
+@@ -513,6 +535,7 @@ impl Pdu {
          match self {
              Self::WriteToPane(_)
              | Self::SendKeyDown(_)

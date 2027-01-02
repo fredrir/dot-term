@@ -77,10 +77,14 @@ index 12109666e23dbc36ced1f2cf4d39c60ac9dfa18e..9fc94f2f94b33135ab367d6f67c47c35
      }
  
 diff --git a/mux/src/lib.rs b/mux/src/lib.rs
-index 6d1a74619b512fdad47918b11bcd690158dd223b..85fb91a7f444a8b0b90e38fc385aa16ba5b22106 100644
+index 6d1a74619b512fdad47918b11bcd690158dd223b..799aae612d4e38d0f1ae8943d0e04e397511e9a9 100644
 --- a/mux/src/lib.rs
 +++ b/mux/src/lib.rs
-@@ -38,8 +38,10 @@ pub mod client;
+@@ -35,11 +35,14 @@ use windows_sys::Win32::Networking::WinSock::{SOL_SOCKET, SO_RCVBUF, SO_SNDBUF};
+ 
+ pub mod activity;
+ pub mod client;
++pub mod clipboard;
  pub mod connui;
  pub mod domain;
  pub mod localpane;
@@ -91,7 +95,7 @@ index 6d1a74619b512fdad47918b11bcd690158dd223b..85fb91a7f444a8b0b90e38fc385aa16b
  pub mod ssh;
  pub mod ssh_agent;
  pub mod tab;
-@@ -48,8 +50,10 @@ pub mod tmux;
+@@ -48,8 +51,10 @@ pub mod tmux;
  pub mod tmux_commands;
  mod tmux_pty;
  pub mod window;
@@ -102,6 +106,17 @@ index 6d1a74619b512fdad47918b11bcd690158dd223b..85fb91a7f444a8b0b90e38fc385aa16b
  
  pub const DEFAULT_WORKSPACE: &str = "default";
  
+@@ -1459,6 +1464,10 @@ impl Clipboard for MuxClipboard {
+         });
+         Ok(())
+     }
++
++    fn query_contents(&self, selection: ClipboardSelection) -> bool {
++        crate::clipboard::query(self.pane_id, selection)
++    }
+ }
+ 
+ struct MuxDownloader {}
 diff --git a/mux/src/localpane.rs b/mux/src/localpane.rs
 index bffc5213cd9bf963ae521a6d79f0af124cea8e77..2a213155fb38d5286cc8579a28f86a1a01695ad7 100644
 --- a/mux/src/localpane.rs

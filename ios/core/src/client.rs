@@ -6,14 +6,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use codec::{
     CODEC_VERSION, DecodedPdu, GetCodecVersion, GetLines, GetPaneRenderChanges, InputSerial,
-    ListPanes, ListPanesResponse, Pdu, Resize, SendKeyDown, SendMouseEvent, SendPaste, SetClientId,
-    WriteToPane,
+    ListPanes, ListPanesResponse, Pdu, Resize, SendKeyDown, SendMouseEvent, SendPaste,
+    ServeClipboard, SetClientId, WriteToPane,
 };
 use mux::client::ClientId;
 use mux::tab::PaneNode;
 use termwiz::input::{KeyCode, KeyEvent, Modifiers as KeyModifiers};
 use wezterm_term::input::{MouseButton, MouseEvent, MouseEventKind};
-use wezterm_term::{Alert, StableRowIndex, TerminalSize};
+use wezterm_term::{Alert, ClipboardSelection, StableRowIndex, TerminalSize};
 
 use crate::screen::{Position, Screen, Selection, Snapshot};
 
@@ -31,7 +31,6 @@ pub struct PaneSummary {
     pub workspace: String,
     pub tab_title: String,
     pub title: String,
-    /// `file://HOST/PATH`; the host is the machine the shell runs on.
     pub directory: Option<String>,
     pub tty: Option<String>,
     pub columns: u32,
@@ -50,6 +49,7 @@ pub enum MuxEvent {
     PaneClosed { pane_id: u64 },
     Bell { pane_id: u64 },
     Clipboard { text: String },
+    ClipboardQuery { pane_id: u64, primary: bool },
     Failed { reason: String },
 }
 
@@ -105,7 +105,6 @@ fn protocol(error: impl std::fmt::Display) -> MuxError {
     }
 }
 
-/// `Pdu::stream_decode` moves the remaining bytes with an overlapping `copy_nonoverlapping`.
 fn decode_next(buffer: &mut Vec<u8>) -> Result<Option<DecodedPdu>, MuxError> {
     let mut cursor = Cursor::new(buffer.as_slice());
     match Pdu::decode(&mut cursor) {
@@ -183,6 +182,7 @@ impl State {
             },
             is_proxy: false,
         }))?;
+        self.send(Pdu::ServeClipboard(ServeClipboard {}))?;
         self.send(Pdu::ListPanes(ListPanes {}))?;
         Ok(())
     }
@@ -253,6 +253,10 @@ impl State {
             Pdu::SetClipboard(clipboard) => {
                 clipboard.clipboard.map(|text| MuxEvent::Clipboard { text })
             }
+            Pdu::GetClipboard(query) => Some(MuxEvent::ClipboardQuery {
+                pane_id: query.pane_id as u64,
+                primary: query.selection == ClipboardSelection::PrimarySelection,
+            }),
             Pdu::ErrorResponse(error) => {
                 if let Some(request) = self.line_requests.remove(&serial)
                     && let Some(screen) = self.screens.get_mut(&request.pane_id)
@@ -326,14 +330,12 @@ impl MuxClient {
             .map(drop)
     }
 
-    /// `width` wraps lines on this device only; the pane keeps its size.
     pub fn set_width(&self, pane_id: u64, width: Option<u32>) {
         let mut state = self.state();
         let screen = state.screens.entry(pane_id as usize).or_default();
         screen.set_width(width.map(|width| width.max(1) as usize));
     }
 
-    /// Rows that are not loaded yet are requested and reported by a later `PaneUpdated`.
     pub fn snapshot(
         &self,
         pane_id: u64,
@@ -393,6 +395,20 @@ impl MuxClient {
             .map(drop)
     }
 
+    pub fn answer_clipboard(
+        &self,
+        pane_id: u64,
+        primary: bool,
+        text: Option<String>,
+    ) -> Result<(), MuxError> {
+        let selection = if primary {
+            ClipboardSelection::PrimarySelection
+        } else {
+            ClipboardSelection::Clipboard
+        };
+        self.write(pane_id, selection.reply(text.as_deref()))
+    }
+
     pub fn paste(&self, pane_id: u64, text: String) -> Result<(), MuxError> {
         self.state()
             .send(Pdu::SendPaste(SendPaste {
@@ -439,7 +455,6 @@ impl MuxClient {
             .map(drop)
     }
 
-    /// For full-screen programs, which scroll themselves; positive is towards older lines.
     pub fn scroll(&self, pane_id: u64, lines: i32) -> Result<(), MuxError> {
         let amount = lines.unsigned_abs() as usize;
         let button = match lines {
@@ -463,7 +478,6 @@ impl MuxClient {
             .map(drop)
     }
 
-    /// Changes the size every client of this tab sees.
     pub fn resize(
         &self,
         tab_id: u64,
