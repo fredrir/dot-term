@@ -469,14 +469,14 @@ index 073521152252924465dc4914ea4c7313d3b7357c..edbd954b9342e1e040ef5fa96fa48a6b
  pub mod pane;
 +mod topology;
 diff --git a/wezterm-client/src/pane/clientpane.rs b/wezterm-client/src/pane/clientpane.rs
-index 063787c25be0b115d192ca593cb4814cfec7c2c0..f4b0f2804dd37b93db07f276d72ef1899493234b 100644
+index 063787c25be0b115d192ca593cb4814cfec7c2c0..16c5f9ce426c3d7dbe2a6320b6196804aa0fc7e5 100644
 --- a/wezterm-client/src/pane/clientpane.rs
 +++ b/wezterm-client/src/pane/clientpane.rs
 @@ -1,6 +1,6 @@
  use crate::domain::ClientInner;
  use crate::pane::mousestate::MouseState;
 -use crate::pane::renderable::{hydrate_lines, RenderableInner, RenderableState};
-+use crate::pane::renderable::{hydrate_lines, RenderableInner, RenderableState, TakenLines};
++use crate::pane::renderable::{hydrate_lines, PaneLiveness, RenderableInner, RenderableState};
  use anyhow::bail;
  use async_trait::async_trait;
  use codec::*;
@@ -488,7 +488,7 @@ index 063787c25be0b115d192ca593cb4814cfec7c2c0..f4b0f2804dd37b93db07f276d72ef189
  use std::sync::Arc;
  use termwiz::input::KeyEvent;
  use termwiz::surface::SequenceNo;
-@@ -31,11 +32,13 @@ use wezterm_term::{
+@@ -31,12 +32,15 @@ use wezterm_term::{
      TerminalConfiguration, TerminalSize,
  };
  
@@ -501,9 +501,57 @@ index 063787c25be0b115d192ca593cb4814cfec7c2c0..f4b0f2804dd37b93db07f276d72ef189
 -    pub remote_tab_id: TabId,
 +    remote_tab_id: AtomicUsize,
      pub renderable: Mutex<RenderableState>,
++    liveness: Arc<Mutex<PaneLiveness>>,
      configured_palette: Mutex<ColorPalette>,
      palette: Mutex<ColorPalette>,
-@@ -119,7 +122,7 @@ impl ClientPane {
+     application_palette: Mutex<bool>,
+@@ -74,25 +78,27 @@ impl ClientPane {
+         let fetch_limiter =
+             RateLimiter::new(|config| config.ratelimit_mux_line_prefetches_per_second);
+ 
++        let render_inner = RenderableInner::new(
++            client,
++            remote_pane_id,
++            local_pane_id,
++            RenderableDimensions {
++                cols: size.cols as _,
++                viewport_rows: size.rows as _,
++                scrollback_rows: size.rows as _,
++                physical_top: 0,
++                scrollback_top: 0,
++                dpi: size.dpi,
++                pixel_width: size.pixel_width,
++                pixel_height: size.pixel_height,
++                reverse_video: false,
++            },
++            title,
++            fetch_limiter,
++        );
++        let liveness = Arc::clone(&render_inner.liveness);
+         let render = RenderableState {
+-            inner: RefCell::new(RenderableInner::new(
+-                client,
+-                remote_pane_id,
+-                local_pane_id,
+-                RenderableDimensions {
+-                    cols: size.cols as _,
+-                    viewport_rows: size.rows as _,
+-                    scrollback_rows: size.rows as _,
+-                    physical_top: 0,
+-                    scrollback_top: 0,
+-                    dpi: size.dpi,
+-                    pixel_width: size.pixel_width,
+-                    pixel_height: size.pixel_height,
+-                    reverse_video: false,
+-                },
+-                title,
+-                fetch_limiter,
+-            )),
++            inner: RefCell::new(render_inner),
+         };
+ 
+         let config = configuration();
+@@ -119,9 +125,10 @@ impl ClientPane {
              mouse,
              remote_pane_id,
              local_pane_id,
@@ -511,8 +559,11 @@ index 063787c25be0b115d192ca593cb4814cfec7c2c0..f4b0f2804dd37b93db07f276d72ef189
 +            remote_tab_id: AtomicUsize::new(remote_tab_id),
              application_palette: Mutex::new(false),
              renderable: Mutex::new(render),
++            liveness,
              writer: Mutex::new(writer),
-@@ -228,6 +231,12 @@ impl ClientPane {
+             configured_palette: Mutex::new(palette.clone()),
+             palette: Mutex::new(palette),
+@@ -228,6 +235,12 @@ impl ClientPane {
                  // has been changed on the server, so we work to apply
                  // it here.
                  log::trace!("advised of remote pane focus: {pane_id}");
@@ -525,8 +576,13 @@ index 063787c25be0b115d192ca593cb4814cfec7c2c0..f4b0f2804dd37b93db07f276d72ef189
  
                  let mux = Mux::get();
                  if let Err(err) = mux.focus_pane_and_containing_tab(self.local_pane_id) {
-@@ -266,6 +275,10 @@ impl Pane for ClientPane {
-         let inner = renderable.inner.borrow();
+@@ -262,17 +275,20 @@ impl Pane for ClientPane {
+     }
+ 
+     fn get_metadata(&self) -> Value {
+-        let renderable = self.renderable.lock();
+-        let inner = renderable.inner.borrow();
++        let liveness = self.liveness.lock();
  
          let mut map: BTreeMap<Value, Value> = BTreeMap::new();
 +        map.insert(
@@ -535,30 +591,22 @@ index 063787c25be0b115d192ca593cb4814cfec7c2c0..f4b0f2804dd37b93db07f276d72ef189
 +        );
          map.insert(
              Value::String("is_tardy".to_string()),
-             Value::Bool(inner.is_tardy()),
-@@ -287,7 +300,32 @@ impl Pane for ClientPane {
+-            Value::Bool(inner.is_tardy()),
++            Value::Bool(liveness.is_tardy()),
+         );
+         map.insert(
+             Value::String("since_last_response_ms".to_string()),
+-            Value::U64(inner.last_recv_time.elapsed().as_millis() as u64),
++            Value::U64(liveness.last_recv_time.elapsed().as_millis() as u64),
+         );
+ 
+         Value::Object(map.into())
+@@ -287,7 +303,15 @@ impl Pane for ClientPane {
      }
  
      fn with_lines_mut(&self, lines: Range<StableRowIndex>, with_lines: &mut dyn WithPaneLines) {
 -        mux::pane::impl_with_lines_via_get_lines(self, lines, with_lines);
-+        struct Lease<'a> {
-+            pane: &'a ClientPane,
-+            taken: Option<TakenLines>,
-+        }
-+        impl Drop for Lease<'_> {
-+            fn drop(&mut self) {
-+                if let Some(taken) = self.taken.take() {
-+                    self.pane.renderable.lock().restore_lines_after_mut(taken);
-+                }
-+            }
-+        }
-+        let mut lease = Lease {
-+            pane: self,
-+            taken: Some(self.renderable.lock().take_lines_for_mut(lines)),
-+        };
-+        let taken = lease.taken.as_mut().unwrap();
-+        let mut line_refs: Vec<&mut Line> = taken.lines.iter_mut().collect();
-+        with_lines.with_lines_mut(taken.first_row, &mut line_refs);
++        self.renderable.lock().with_lines_mut(lines, with_lines);
 +    }
 +
 +    fn apply_hyperlinks(
@@ -570,7 +618,7 @@ index 063787c25be0b115d192ca593cb4814cfec7c2c0..f4b0f2804dd37b93db07f276d72ef189
      }
  
      fn for_each_logical_line_in_stable_range_mut(
-@@ -372,7 +410,7 @@ impl Pane for ClientPane {
+@@ -372,7 +396,7 @@ impl Pane for ClientPane {
          let mut inner = render.inner.borrow_mut();
          let client = Arc::clone(&self.client);
          let remote_pane_id = self.remote_pane_id;
@@ -579,7 +627,7 @@ index 063787c25be0b115d192ca593cb4814cfec7c2c0..f4b0f2804dd37b93db07f276d72ef189
          // Invalidate any cached rows on a resize
          inner.make_all_stale();
          promise::spawn::spawn(async move {
-@@ -405,22 +443,29 @@ impl Pane for ClientPane {
+@@ -405,22 +429,29 @@ impl Pane for ClientPane {
              inner.dimensions.viewport_rows = rows;
              inner.dimensions.pixel_width = size.pixel_width;
              inner.dimensions.pixel_height = size.pixel_height;
@@ -612,7 +660,7 @@ index 063787c25be0b115d192ca593cb4814cfec7c2c0..f4b0f2804dd37b93db07f276d72ef189
              })
              .detach();
              inner.update_last_send();
-@@ -512,13 +557,16 @@ impl Pane for ClientPane {
+@@ -512,13 +543,16 @@ impl Pane for ClientPane {
          }
  
          if send_kill {
@@ -643,46 +691,70 @@ index 3461571fbd0cb8c2e3906de7924df4589c617fbf..e80787bb90ae27df10484faae49d270a
  mod mousestate;
  mod renderable;
 diff --git a/wezterm-client/src/pane/renderable.rs b/wezterm-client/src/pane/renderable.rs
-index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8778a8fcf 100644
+index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7d56ec67d 100644
 --- a/wezterm-client/src/pane/renderable.rs
 +++ b/wezterm-client/src/pane/renderable.rs
-@@ -1,5 +1,6 @@
+@@ -1,12 +1,14 @@
  use crate::domain::ClientInner;
  use crate::pane::clientpane::ClientPane;
 +use crate::pane::location::PaneLocation;
  use anyhow::anyhow;
  use codec::*;
  use config::{configuration, ConfigHandle};
-@@ -26,6 +27,10 @@ use wezterm_term::{KeyCode, KeyModifiers, Line, StableRowIndex};
+ use lru::LruCache;
+-use mux::pane::PaneId;
++use mux::pane::{PaneId, WithPaneLines};
+ use mux::renderable::{RenderableDimensions, StableCursorPosition};
+ use mux::Mux;
++use parking_lot::Mutex as FastMutex;
+ use promise::BrokenPromise;
+ use rangeset::*;
+ use ratelim::RateLimiter;
+@@ -26,6 +28,43 @@ use wezterm_term::{KeyCode, KeyModifiers, Line, StableRowIndex};
  
  const MAX_POLL_INTERVAL: Duration = Duration::from_secs(30);
  const BASE_POLL_INTERVAL: Duration = Duration::from_millis(20);
-+fn line_cache_capacity(scrollback_lines: usize, viewport_rows: usize) -> NonZeroUsize {
++fn line_cache_capacity(
++    scrollback_lines: usize,
++    viewport_rows: usize,
++    scrollback_rows: usize,
++) -> NonZeroUsize {
++    let configured = scrollback_lines
++        .saturating_add(viewport_rows)
++        .saturating_add(1);
++    let live = scrollback_rows.saturating_add(viewport_rows);
 +    let min = viewport_rows.saturating_mul(2).max(128);
-+    NonZeroUsize::new(scrollback_lines.max(min)).unwrap()
++    NonZeroUsize::new(configured.max(live).max(min)).unwrap()
++}
++
++pub(crate) struct PaneLiveness {
++    pub(crate) poll_interval: Duration,
++    pub(crate) last_send_time: Instant,
++    pub(crate) last_recv_time: Instant,
++}
++
++impl PaneLiveness {
++    pub(crate) fn new(now: Instant) -> Self {
++        Self {
++            poll_interval: BASE_POLL_INTERVAL,
++            last_send_time: now,
++            last_recv_time: now,
++        }
++    }
++
++    pub(crate) fn is_tardy(&self) -> bool {
++        let elapsed = self.last_recv_time.elapsed();
++        if elapsed > self.poll_interval.max(Duration::from_secs(3)) {
++            self.last_send_time > self.last_recv_time
++        } else {
++            false
++        }
++    }
 +}
  
  #[derive(Debug)]
  enum LineEntry {
-@@ -40,6 +45,12 @@ enum LineEntry {
-     // We have a local copy but it is stale and will need to be
-     // fetched again
-     Stale(Line),
-+    // Temporarily leased to a `with_lines_mut` callback
-+    Leased {
-+        token: u64,
-+        fetching: Option<Instant>,
-+        seqno: SequenceNo,
-+    },
- }
- 
- impl LineEntry {
-@@ -49,10 +60,65 @@ impl LineEntry {
-             Self::Fetching(since) => ("Fetching", Some(*since)),
-             Self::LineAndFetching(_, since) => ("LineAndFetching", Some(*since)),
-             Self::Stale(_) => ("Stale", None),
-+            Self::Leased { fetching, .. } => ("Leased", *fetching),
-         }
+@@ -53,6 +92,54 @@ impl LineEntry {
      }
  }
  
@@ -708,14 +780,8 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
 +    // A pushed line or a newer fetch may have overtaken this response.
 +    if let Some(start) = fetch_start {
 +        match &prior {
-+            Some(
-+                LineEntry::Fetching(then)
-+                | LineEntry::LineAndFetching(_, then)
-+                | LineEntry::Leased {
-+                    fetching: Some(then),
-+                    ..
-+                },
-+            ) if *then == start => {}
++            Some(LineEntry::Fetching(then) | LineEntry::LineAndFetching(_, then))
++                if *then == start => {}
 +            _ => return prior,
 +        }
 +    }
@@ -743,22 +809,36 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
  pub struct RenderableInner {
      pub client: Arc<ClientInner>,
      remote_pane_id: PaneId,
-@@ -66,8 +132,14 @@ pub struct RenderableInner {
+@@ -60,20 +147,25 @@ pub struct RenderableInner {
+     last_poll: Instant,
+     pub dead: bool,
+     poll_in_progress: AtomicBool,
+-    poll_interval: Duration,
+ 
+     cursor_position: StableCursorPosition,
      pub dimensions: RenderableDimensions,
  
      lines: LruCache<StableRowIndex, LineEntry>,
-+    /// Rows that were clean when evicted by LRU pressure (not invalidated by the server).
++    /// Rows that were clean or stale when evicted by LRU pressure (not remotely dirtied).
 +    evicted_rows: RangeSet<StableRowIndex>,
 +    evicted_max_seqno: SequenceNo,
-+    stale_generation: u64,
-+    next_lease_token: u64,
++    /// Uncached scrollback rows explicitly invalidated by a remote delta.
++    dirty_uncached: RangeSet<StableRowIndex>,
++    dirty_uncached_seqno: SequenceNo,
      pub title: String,
      pub working_dir: Option<Url>,
 +    pub location: PaneLocation,
      pub seqno: SequenceNo,
  
      fetch_limiter: RateLimiter,
-@@ -99,17 +171,23 @@ impl RenderableInner {
+ 
+-    last_send_time: Instant,
+-    pub last_recv_time: Instant,
++    pub(crate) liveness: Arc<FastMutex<PaneLiveness>>,
+     last_late_dirty: Instant,
+     last_input_rtt: u64,
+ 
+@@ -99,20 +191,25 @@ impl RenderableInner {
              client: Arc::clone(client),
              remote_pane_id,
              local_pane_id,
@@ -766,7 +846,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
 +            last_poll: now - BASE_POLL_INTERVAL,
              dead: false,
              poll_in_progress: AtomicBool::new(false),
-             poll_interval: BASE_POLL_INTERVAL,
+-            poll_interval: BASE_POLL_INTERVAL,
              cursor_position: StableCursorPosition::default(),
              dimensions,
 -            lines: LruCache::new(
@@ -775,18 +855,37 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
 +            lines: LruCache::new(line_cache_capacity(
 +                configuration().scrollback_lines,
 +                dimensions.viewport_rows,
++                dimensions.scrollback_rows,
 +            )),
 +            evicted_rows: RangeSet::new(),
 +            evicted_max_seqno: SEQ_ZERO,
-+            stale_generation: 0,
-+            next_lease_token: 0,
++            dirty_uncached: RangeSet::new(),
++            dirty_uncached_seqno: SEQ_ZERO,
              title: title.to_string(),
              working_dir: None,
 +            location: PaneLocation::default(),
              fetch_limiter,
-             last_send_time: now,
-             last_recv_time: now,
-@@ -181,11 +259,13 @@ impl RenderableInner {
+-            last_send_time: now,
+-            last_recv_time: now,
++            liveness: Arc::new(FastMutex::new(PaneLiveness::new(now))),
+             last_late_dirty: now,
+             last_input_rtt: 0,
+             input_serial: InputSerial::empty(),
+@@ -125,12 +222,7 @@ impl RenderableInner {
+     /// tried to send something than receive something, the UI is worth
+     /// showing.
+     pub fn is_tardy(&self) -> bool {
+-        let elapsed = self.last_recv_time.elapsed();
+-        if elapsed > self.poll_interval.max(Duration::from_secs(3)) {
+-            self.last_send_time > self.last_recv_time
+-        } else {
+-            false
+-        }
++        self.liveness.lock().is_tardy()
+     }
+ 
+     /// Predictive echo can be noisy when the link is working well,
+@@ -181,11 +273,13 @@ impl RenderableInner {
              }
              KeyCode::Delete => {
                  line.erase_cell(self.cursor_position.x, SEQ_ZERO);
@@ -800,7 +899,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
                  }
              }
              KeyCode::Char(c) => {
-@@ -198,6 +278,7 @@ impl RenderableInner {
+@@ -198,6 +292,7 @@ impl RenderableInner {
  
                  let width = cell.width();
                  line.set_cell(self.cursor_position.x, cell, SEQ_ZERO);
@@ -808,7 +907,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
                  // Adjust the cursor to reflect the width of this new cell
                  self.cursor_position.x += width;
              }
-@@ -233,15 +314,14 @@ impl RenderableInner {
+@@ -233,15 +328,14 @@ impl RenderableInner {
          match self.lines.pop(&row) {
              Some(LineEntry::Stale(mut line)) | Some(LineEntry::Line(mut line)) => {
                  self.apply_prediction(c, &mut line);
@@ -827,7 +926,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
              }
              None => {}
          }
-@@ -255,14 +335,20 @@ impl RenderableInner {
+@@ -255,14 +349,20 @@ impl RenderableInner {
          let text_line = Line::from_text(text, &attrs, SEQ_ZERO, None);
  
          if row == 0 {
@@ -848,7 +947,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
              self.cursor_position.x = line.len();
          }
      }
-@@ -281,15 +367,14 @@ impl RenderableInner {
+@@ -281,15 +381,14 @@ impl RenderableInner {
              match self.lines.pop(&row) {
                  Some(LineEntry::Stale(mut line)) | Some(LineEntry::Line(mut line)) => {
                      self.apply_paste_prediction(idx, paste_line, &mut line);
@@ -867,7 +966,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
                  }
                  None => {}
              }
-@@ -297,6 +382,45 @@ impl RenderableInner {
+@@ -297,9 +396,63 @@ impl RenderableInner {
          self.cursor_position.y += lines.len().saturating_sub(1) as StableRowIndex;
      }
  
@@ -875,22 +974,35 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
 +        let min_cap = line_cache_capacity(
 +            configuration().scrollback_lines,
 +            self.dimensions.viewport_rows,
++            self.dimensions.scrollback_rows,
 +        );
 +        if min_cap > self.lines.cap() {
 +            self.lines.resize(min_cap);
 +        }
 +    }
 +
++    fn prune_history_before_scrollback_top(&mut self) {
++        let top = self.dimensions.scrollback_top;
++        if top > StableRowIndex::MIN {
++            self.evicted_rows.remove_range(StableRowIndex::MIN..top);
++            self.dirty_uncached.remove_range(StableRowIndex::MIN..top);
++        }
++    }
++
 +    fn cache_put(&mut self, row: StableRowIndex, entry: LineEntry) {
 +        self.evicted_rows.remove(row);
++        self.dirty_uncached.remove(row);
 +        if let Some((evicted_row, evicted_entry)) = self.lines.push(row, entry) {
 +            if evicted_row != row {
-+                if let LineEntry::Line(line) = evicted_entry {
-+                    let seqno = line.current_seqno();
-+                    if seqno != SEQ_ZERO {
-+                        self.evicted_rows.add(evicted_row);
-+                        self.evicted_max_seqno = self.evicted_max_seqno.max(seqno);
++                match evicted_entry {
++                    LineEntry::Line(line) | LineEntry::Stale(line) => {
++                        let seqno = line.current_seqno();
++                        if seqno != SEQ_ZERO && evicted_row >= self.dimensions.scrollback_top {
++                            self.evicted_rows.add(evicted_row);
++                            self.evicted_max_seqno = self.evicted_max_seqno.max(seqno);
++                        }
 +                    }
++                    _ => {}
 +                }
 +            }
 +        }
@@ -903,6 +1015,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
 +    ) {
 +        self.dimensions = state.dimensions;
 +        self.ensure_cache_capacity();
++        self.prune_history_before_scrollback_top();
 +        self.cursor_position = state.cursor_position;
 +        let config = configuration();
 +        for (row, line) in lines {
@@ -911,13 +1024,34 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
 +    }
 +
      pub fn update_last_send(&mut self) {
-         self.last_send_time = Instant::now();
-         self.poll_interval = BASE_POLL_INTERVAL;
-@@ -350,15 +474,22 @@ impl RenderableInner {
+-        self.last_send_time = Instant::now();
+-        self.poll_interval = BASE_POLL_INTERVAL;
++        let mut liveness = self.liveness.lock();
++        liveness.last_send_time = Instant::now();
++        liveness.poll_interval = BASE_POLL_INTERVAL;
+     }
+ 
+     pub fn apply_changes_to_surface(
+@@ -313,8 +466,11 @@ impl RenderableInner {
+             self.remote_pane_id
+         );
+         let now = Instant::now();
+-        self.poll_interval = BASE_POLL_INTERVAL;
+-        self.last_recv_time = now;
++        {
++            let mut liveness = self.liveness.lock();
++            liveness.poll_interval = BASE_POLL_INTERVAL;
++            liveness.last_recv_time = now;
++        }
+ 
+         let mut dirty = RangeSet::new();
+         for r in delta.dirty_lines {
+@@ -350,15 +506,23 @@ impl RenderableInner {
              self.cursor_position = delta.cursor_position;
          }
          self.dimensions = delta.dimensions;
 +        self.ensure_cache_capacity();
++        self.prune_history_before_scrollback_top();
          self.title = delta.title;
 -        self.working_dir = delta.working_dir.map(Into::into);
 +        let working_dir = delta.working_dir.map(Into::into);
@@ -938,7 +1072,15 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
  
          let config = configuration();
          for (stable_row, line) in bonus_lines {
-@@ -382,6 +513,7 @@ impl RenderableInner {
+@@ -374,6 +538,7 @@ impl RenderableInner {
+         Mux::get().notify(mux::MuxNotification::PaneOutput(self.local_pane_id));
+ 
+         let mut to_fetch = RangeSet::new();
++        let mut marked_uncached_dirty = false;
+         log::trace!("dirty as of seq {} -> {:?}", delta.seqno, dirty);
+         for r in dirty.iter() {
+             for stable_row in r.clone() {
+@@ -382,11 +547,16 @@ impl RenderableInner {
                  // If it is outside that region, remove it from our cache
                  // so that we'll fetch it on demand later.
                  let fetchable = stable_row >= delta.dimensions.physical_top;
@@ -946,18 +1088,16 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
                  let prior = self.lines.pop(&stable_row);
                  let prior_kind = prior.as_ref().map(|e| e.kind());
                  if !fetchable {
-@@ -391,7 +523,9 @@ impl RenderableInner {
+                     log::trace!("make {} stale bcos not fetchable", stable_row);
+                     self.make_stale(stable_row);
++                    if stable_row >= delta.dimensions.scrollback_top {
++                        self.dirty_uncached.add(stable_row);
++                        marked_uncached_dirty = true;
++                    }
+                     continue;
                  }
                  to_fetch.add(stable_row);
-                 let entry = match prior {
--                    Some(LineEntry::Fetching(_)) | None => LineEntry::Fetching(now),
-+                    Some(LineEntry::Fetching(_)) | Some(LineEntry::Leased { .. }) | None => {
-+                        LineEntry::Fetching(now)
-+                    }
-                     Some(LineEntry::LineAndFetching(old, ..))
-                     | Some(LineEntry::Stale(old))
-                     | Some(LineEntry::Line(old)) => LineEntry::LineAndFetching(old, now),
-@@ -402,7 +536,7 @@ impl RenderableInner {
+@@ -402,9 +572,13 @@ impl RenderableInner {
                      prior_kind,
                      entry.kind()
                  );
@@ -965,28 +1105,35 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
 +                self.cache_put(stable_row, entry);
              }
          }
++        if marked_uncached_dirty {
++            self.seqno = (self.seqno + 1).max(delta.seqno);
++            self.dirty_uncached_seqno = self.seqno;
++        }
          if !to_fetch.is_empty() {
-@@ -423,7 +557,10 @@ impl RenderableInner {
+             if self.fetch_limiter.non_blocking_admittance_check(1) {
+                 self.schedule_fetch_lines(to_fetch, now);
+@@ -423,8 +597,13 @@ impl RenderableInner {
      }
  
      pub fn make_all_stale(&mut self) {
 -        let mut lines = LruCache::unbounded();
-+        self.stale_generation = self.stale_generation.wrapping_add(1);
-+        self.evicted_rows = RangeSet::new();
-+        self.evicted_max_seqno = SEQ_ZERO;
++        self.prune_history_before_scrollback_top();
++        let scrollback_top = self.dimensions.scrollback_top;
 +        let mut lines = LruCache::new(self.lines.cap());
          while let Some((stable_row, entry)) = self.lines.pop_lru() {
++            if stable_row < scrollback_top {
++                continue;
++            }
              let entry = match entry {
                  LineEntry::Stale(old) | LineEntry::Line(old) => LineEntry::Stale(old),
-@@ -434,14 +571,34 @@ impl RenderableInner {
+                 entry => entry,
+@@ -434,12 +613,30 @@ impl RenderableInner {
          self.lines = lines;
      }
  
 +    fn apply_lag_indicator(&self, line: &mut Line) {
-+        let status = format!(
-+            "wezterm: {:.0?}⏳since last response",
-+            self.last_recv_time.elapsed()
-+        );
++        let elapsed = self.liveness.lock().last_recv_time.elapsed();
++        let status = format!("wezterm: {:.0?}⏳since last response", elapsed);
 +        // Right align it in the tab
 +        let col = self
 +            .dimensions
@@ -1010,12 +1157,9 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
 -                self.lines.put(stable_row, LineEntry::Stale(old));
 +                self.cache_put(stable_row, LineEntry::Stale(old));
              }
--            Some(LineEntry::Fetching(_)) | None => {}
-+            Some(LineEntry::Fetching(_)) | Some(LineEntry::Leased { .. }) | None => {}
+             Some(LineEntry::Fetching(_)) | None => {}
          }
-     }
- 
-@@ -454,42 +611,10 @@ impl RenderableInner {
+@@ -454,42 +651,10 @@ impl RenderableInner {
      ) {
          line.scan_and_create_hyperlinks(&config.hyperlink_rules);
  
@@ -1062,19 +1206,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
      }
  
      fn schedule_fetch_lines(&mut self, to_fetch: RangeSet<StableRowIndex>, now: Instant) {
-@@ -566,10 +691,19 @@ impl RenderableInner {
-                                     // revert to just a line
-                                     LineEntry::Line(line)
-                                 }
-+                                Some(LineEntry::Leased {
-+                                    token,
-+                                    fetching: Some(then),
-+                                    seqno,
-+                                }) if then == now => LineEntry::Leased {
-+                                    token,
-+                                    fetching: None,
-+                                    seqno,
-+                                },
+@@ -569,7 +734,7 @@ impl RenderableInner {
                                  Some(entry) => entry,
                                  None => continue,
                              };
@@ -1083,7 +1215,38 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
                          }
                      }
                  }
-@@ -719,11 +853,254 @@ pub(crate) async fn hydrate_lines(
+@@ -589,13 +754,15 @@ impl RenderableInner {
+             return Ok(());
+         }
+ 
+-        if self.last_poll.elapsed() < self.poll_interval {
+-            return Ok(());
+-        }
++        {
++            let mut liveness = self.liveness.lock();
++            if self.last_poll.elapsed() < liveness.poll_interval {
++                return Ok(());
++            }
+ 
+-        let interval = self.poll_interval;
+-        let interval = (interval + interval).min(MAX_POLL_INTERVAL);
+-        self.poll_interval = interval;
++            let interval = liveness.poll_interval;
++            liveness.poll_interval = (interval + interval).min(MAX_POLL_INTERVAL);
++        }
+ 
+         self.last_poll = Instant::now();
+         self.poll_in_progress.store(true, Ordering::SeqCst);
+@@ -626,7 +793,7 @@ impl RenderableInner {
+                 let mut inner = renderable.inner.borrow_mut();
+ 
+                 inner.dead = !alive;
+-                inner.last_recv_time = Instant::now();
++                inner.liveness.lock().last_recv_time = Instant::now();
+                 inner.poll_in_progress.store(false, Ordering::SeqCst);
+             }
+             Ok::<(), anyhow::Error>(())
+@@ -719,11 +886,186 @@ pub(crate) async fn hydrate_lines(
      line_by_idx.into_iter().collect()
  }
  
@@ -1093,22 +1256,12 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
 +    LineAndFetching(Instant),
 +}
 +
-+enum TakenSlot {
++enum RestoreSlot {
 +    Discard,
 +    Restore {
 +        row: StableRowIndex,
 +        kind: RestoreKind,
 +    },
-+}
-+
-+pub(crate) struct TakenLines {
-+    pub(crate) first_row: StableRowIndex,
-+    pub(crate) lines: Vec<Line>,
-+    slots: Vec<TakenSlot>,
-+    to_fetch: RangeSet<StableRowIndex>,
-+    fetch_start: Instant,
-+    stale_generation: u64,
-+    lease_token: u64,
 +}
 +
  impl RenderableState {
@@ -1141,24 +1294,24 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
 +        }
 +    }
 +
-+    pub(crate) fn take_lines_for_mut(&self, lines: Range<StableRowIndex>) -> TakenLines {
++    pub fn with_lines_mut(
++        &self,
++        lines: Range<StableRowIndex>,
++        with_lines: &mut dyn WithPaneLines,
++    ) {
 +        let mut inner = self.inner.borrow_mut();
 +        let count = (lines.end - lines.start).max(0) as usize;
-+        let mut result = Vec::with_capacity(count);
++        let mut leased = Vec::with_capacity(count);
 +        let mut slots = Vec::with_capacity(count);
 +        let mut to_fetch = RangeSet::new();
 +        let now = Instant::now();
-+        let stale_generation = inner.stale_generation;
-+        inner.next_lease_token = inner.next_lease_token.wrapping_add(1);
-+        let lease_token = inner.next_lease_token;
 +        let tardy_top = (inner.client.overlay_lag_indicator && inner.is_tardy())
 +            .then_some(inner.dimensions.physical_top);
 +
 +        for idx in lines.clone() {
 +            let overlay_lag = tardy_top == Some(idx);
-+            let (mut line, slot, placeholder) = match inner.lines.pop(&idx) {
++            let (mut line, slot) = match inner.lines.pop(&idx) {
 +                Some(LineEntry::Line(line)) => {
-+                    let seqno = line.current_seqno();
 +                    let changed = line.changed_since(inner.seqno);
 +                    if changed {
 +                        to_fetch.add(idx);
@@ -1170,89 +1323,61 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
 +                        } else {
 +                            LineEntry::Line(line)
 +                        };
-+                        (copy, TakenSlot::Discard, kept)
++                        inner.cache_put(idx, kept);
++                        (copy, RestoreSlot::Discard)
 +                    } else {
 +                        let kind = if changed {
 +                            RestoreKind::Stale
 +                        } else {
 +                            RestoreKind::Line
 +                        };
-+                        (
-+                            line,
-+                            TakenSlot::Restore { row: idx, kind },
-+                            LineEntry::Leased {
-+                                token: lease_token,
-+                                fetching: None,
-+                                seqno,
-+                            },
-+                        )
++                        (line, RestoreSlot::Restore { row: idx, kind })
 +                    }
 +                }
 +                Some(LineEntry::LineAndFetching(line, then)) => {
 +                    if overlay_lag {
 +                        let copy = line.clone();
-+                        (
-+                            copy,
-+                            TakenSlot::Discard,
-+                            LineEntry::LineAndFetching(line, then),
-+                        )
++                        inner.cache_put(idx, LineEntry::LineAndFetching(line, then));
++                        (copy, RestoreSlot::Discard)
 +                    } else {
-+                        let seqno = line.current_seqno();
 +                        (
 +                            line,
-+                            TakenSlot::Restore {
++                            RestoreSlot::Restore {
 +                                row: idx,
 +                                kind: RestoreKind::LineAndFetching(then),
-+                            },
-+                            LineEntry::Leased {
-+                                token: lease_token,
-+                                fetching: Some(then),
-+                                seqno,
 +                            },
 +                        )
 +                    }
 +                }
-+                Some(LineEntry::Fetching(then)) => (
-+                    Line::with_width(inner.dimensions.cols, SEQ_ZERO),
-+                    TakenSlot::Discard,
-+                    LineEntry::Fetching(then),
-+                ),
++                Some(LineEntry::Fetching(then)) => {
++                    inner.cache_put(idx, LineEntry::Fetching(then));
++                    (
++                        Line::with_width(inner.dimensions.cols, SEQ_ZERO),
++                        RestoreSlot::Discard,
++                    )
++                }
 +                Some(LineEntry::Stale(line)) => {
 +                    to_fetch.add(idx);
 +                    if overlay_lag {
 +                        let copy = line.clone();
-+                        (
-+                            copy,
-+                            TakenSlot::Discard,
-+                            LineEntry::LineAndFetching(line, now),
-+                        )
++                        inner.cache_put(idx, LineEntry::LineAndFetching(line, now));
++                        (copy, RestoreSlot::Discard)
 +                    } else {
-+                        let seqno = line.current_seqno();
 +                        (
 +                            line,
-+                            TakenSlot::Restore {
++                            RestoreSlot::Restore {
 +                                row: idx,
 +                                kind: RestoreKind::LineAndFetching(now),
-+                            },
-+                            LineEntry::Leased {
-+                                token: lease_token,
-+                                fetching: Some(now),
-+                                seqno,
 +                            },
 +                        )
 +                    }
 +                }
-+                Some(entry @ LineEntry::Leased { .. }) => (
-+                    Line::with_width(inner.dimensions.cols, SEQ_ZERO),
-+                    TakenSlot::Discard,
-+                    entry,
-+                ),
 +                None => {
 +                    to_fetch.add(idx);
++                    inner.cache_put(idx, LineEntry::Fetching(now));
 +                    (
 +                        Line::with_width(inner.dimensions.cols, SEQ_ZERO),
-+                        TakenSlot::Discard,
-+                        LineEntry::Fetching(now),
++                        RestoreSlot::Discard,
 +                    )
 +                }
 +            };
@@ -1261,97 +1386,54 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
 +                inner.apply_lag_indicator(&mut line);
 +            }
 +
-+            inner.cache_put(idx, placeholder);
-+
-+            result.push(line);
++            leased.push(line);
 +            slots.push(slot);
 +        }
 +
-+        TakenLines {
-+            first_row: lines.start,
-+            lines: result,
++        struct RestoreGuard<'a> {
++            inner: &'a mut RenderableInner,
++            lines: Vec<Line>,
++            slots: Vec<RestoreSlot>,
++            to_fetch: RangeSet<StableRowIndex>,
++            fetch_start: Instant,
++        }
++
++        impl Drop for RestoreGuard<'_> {
++            fn drop(&mut self) {
++                let lines = std::mem::take(&mut self.lines);
++                let slots = std::mem::take(&mut self.slots);
++                for (line, slot) in lines.into_iter().zip(slots) {
++                    let RestoreSlot::Restore { row, kind } = slot else {
++                        continue;
++                    };
++                    let entry = match kind {
++                        RestoreKind::Line => LineEntry::Line(line),
++                        RestoreKind::Stale => LineEntry::Stale(line),
++                        RestoreKind::LineAndFetching(then) => LineEntry::LineAndFetching(line, then),
++                    };
++                    self.inner.cache_put(row, entry);
++                }
++                let to_fetch = std::mem::replace(&mut self.to_fetch, RangeSet::new());
++                self.inner.schedule_fetch_lines(to_fetch, self.fetch_start);
++            }
++        }
++
++        let mut guard = RestoreGuard {
++            inner: &mut inner,
++            lines: leased,
 +            slots,
 +            to_fetch,
 +            fetch_start: now,
-+            stale_generation,
-+            lease_token,
-+        }
-+    }
++        };
 +
-+    pub(crate) fn restore_lines_after_mut(&self, taken: TakenLines) {
-+        let mut inner = self.inner.borrow_mut();
-+        let invalidated = inner.stale_generation != taken.stale_generation;
-+        for (line, slot) in taken.lines.into_iter().zip(taken.slots) {
-+            let TakenSlot::Restore { row, kind } = slot else {
-+                continue;
-+            };
-+            let current = inner.lines.peek(&row);
-+            match kind {
-+                RestoreKind::Line => {
-+                    if matches!(
-+                        current,
-+                        Some(LineEntry::Leased { token, .. }) if *token == taken.lease_token
-+                    ) {
-+                        let entry = if invalidated {
-+                            LineEntry::Stale(line)
-+                        } else {
-+                            LineEntry::Line(line)
-+                        };
-+                        inner.cache_put(row, entry);
-+                    }
-+                }
-+                RestoreKind::Stale => {
-+                    if matches!(
-+                        current,
-+                        Some(LineEntry::Leased { token, .. }) if *token == taken.lease_token
-+                    ) {
-+                        inner.cache_put(row, LineEntry::Stale(line));
-+                    }
-+                }
-+                RestoreKind::LineAndFetching(then) => match current {
-+                    Some(LineEntry::Leased {
-+                        token,
-+                        fetching: Some(t),
-+                        ..
-+                    }) if *token == taken.lease_token && *t == then => {
-+                        inner.cache_put(row, LineEntry::LineAndFetching(line, then));
-+                    }
-+                    Some(LineEntry::Leased {
-+                        token,
-+                        fetching: None,
-+                        ..
-+                    }) if *token == taken.lease_token => {
-+                        let entry = if invalidated {
-+                            LineEntry::Stale(line)
-+                        } else {
-+                            LineEntry::Line(line)
-+                        };
-+                        inner.cache_put(row, entry);
-+                    }
-+                    _ => {}
-+                },
-+            }
-+        }
-+        inner.schedule_fetch_lines(taken.to_fetch, taken.fetch_start);
++        let mut line_refs: Vec<&mut Line> = guard.lines.iter_mut().collect();
++        with_lines.with_lines_mut(lines.start, &mut line_refs);
 +    }
 +
      pub fn get_lines(&self, lines: Range<StableRowIndex>) -> (StableRowIndex, Vec<Line>) {
          let mut inner = self.inner.borrow_mut();
          let mut result = vec![];
-@@ -754,6 +1131,12 @@ impl RenderableState {
-                     to_fetch.add(idx);
-                     LineEntry::LineAndFetching(line, now)
-                 }
-+                Some(entry @ LineEntry::Leased { .. }) => {
-+                    // Keep the lease intact so restoration preserves the cached row
-+                    // and avoid scheduling a duplicate remote fetch.
-+                    result.push(Line::with_width(inner.dimensions.cols, SEQ_ZERO));
-+                    entry
-+                }
-                 None => {
-                     result.push(Line::with_width(inner.dimensions.cols, SEQ_ZERO));
-                     to_fetch.add(idx);
-@@ -763,28 +1146,11 @@ impl RenderableState {
+@@ -763,28 +1105,11 @@ impl RenderableState {
  
              if inner.client.overlay_lag_indicator && idx == inner.dimensions.physical_top {
                  if inner.is_tardy() {
@@ -1382,29 +1464,27 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..5c3e08e8ebabedaae3ca6c4a3663a1a8
          }
  
          log::trace!(
-@@ -821,9 +1187,11 @@ impl RenderableState {
+@@ -820,10 +1145,20 @@ impl RenderableState {
+         }
  
          let mut result = RangeSet::new();
-         for r in lines {
+-        for r in lines {
 -            match inner.lines.get(&r) {
++        let start = lines.start.max(inner.dimensions.scrollback_top);
++        for r in start..lines.end {
 +            match inner.lines.peek(&r) {
                  None => {
 -                    result.add(r);
-+                    if !inner.evicted_rows.contains(r) || inner.evicted_max_seqno > seqno {
++                    let is_dirty = if inner.dirty_uncached.contains(r) {
++                        inner.dirty_uncached_seqno > seqno
++                    } else if inner.evicted_rows.contains(r) {
++                        inner.evicted_max_seqno > seqno
++                    } else {
++                        seqno == SEQ_ZERO
++                    };
++                    if is_dirty {
 +                        result.add(r);
 +                    }
                  }
                  Some(
                      LineEntry::Line(line)
-@@ -832,6 +1200,11 @@ impl RenderableState {
-                 ) if line.changed_since(seqno) => {
-                     result.add(r);
-                 }
-+                Some(LineEntry::Leased {
-+                    seqno: line_seqno, ..
-+                }) if *line_seqno == SEQ_ZERO || *line_seqno > seqno => {
-+                    result.add(r);
-+                }
-                 _ => {}
-             }
-         }

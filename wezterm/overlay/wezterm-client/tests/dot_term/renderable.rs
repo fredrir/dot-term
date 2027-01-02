@@ -220,12 +220,14 @@ fn test_renderable(overlay_lag_indicator: bool) -> super::RenderableState {
 }
 
 #[test]
-fn line_cache_capacity_honors_scrollback_and_viewport_minimum() {
-    assert_eq!(super::line_cache_capacity(30_000, 60).get(), 30_000);
-    assert_eq!(super::line_cache_capacity(3_500, 60).get(), 3_500);
-    assert_eq!(super::line_cache_capacity(500, 60).get(), 500);
-    assert_eq!(super::line_cache_capacity(50, 24).get(), 128);
-    assert_eq!(super::line_cache_capacity(1_000, 700).get(), 1_400);
+fn line_cache_capacity_covers_scrollback_viewport_and_live_history() {
+    assert_eq!(super::line_cache_capacity(30_000, 60, 60).get(), 30_061);
+    assert_eq!(super::line_cache_capacity(3_500, 24, 3_524).get(), 3_548);
+    assert_eq!(super::line_cache_capacity(3_500, 40, 3_540).get(), 3_580);
+    assert_eq!(super::line_cache_capacity(500, 60, 60).get(), 561);
+    assert_eq!(super::line_cache_capacity(50, 24, 24).get(), 128);
+    assert_eq!(super::line_cache_capacity(1_000, 700, 700).get(), 1_701);
+    assert_eq!(super::line_cache_capacity(1_000, 24, 5_000).get(), 5_024);
 }
 
 #[test]
@@ -254,14 +256,39 @@ fn make_all_stale_preserves_cache_capacity_and_evicts_old_rows() {
     }
 }
 
+fn read_lines_via_with_lines_mut(
+    state: &super::RenderableState,
+    range: std::ops::Range<wezterm_term::StableRowIndex>,
+) -> Vec<(String, [u8; 16], bool)> {
+    struct Capture(Vec<(String, [u8; 16], bool)>);
+    impl mux::pane::WithPaneLines for Capture {
+        fn with_lines_mut(
+            &mut self,
+            _first_row: wezterm_term::StableRowIndex,
+            lines: &mut [&mut Line],
+        ) {
+            for line in lines {
+                self.0.push((
+                    line.as_str().into_owned(),
+                    line.compute_shape_hash(),
+                    line.get_appdata().is_some(),
+                ));
+            }
+        }
+    }
+    let mut capture = Capture(Vec::new());
+    state.with_lines_mut(range, &mut capture);
+    capture.0
+}
+
 #[test]
-fn with_lines_mut_persists_appdata_allows_reentrancy_and_recovers_from_panic() {
+fn with_lines_mut_persists_appdata_allows_metadata_recovers_from_panic_and_serializes_readers() {
     use mux::pane::{Pane, WithPaneLines};
-    use std::sync::Arc;
+    use std::sync::{Arc, Barrier};
     use wezterm_term::{StableRowIndex, TerminalSize};
 
     promise::spawn::set_schedulers(Box::new(drop), Box::new(drop));
-    let pane = super::ClientPane::new(
+    let pane = Arc::new(super::ClientPane::new(
         &test_client_inner(false),
         1,
         1,
@@ -271,7 +298,7 @@ fn with_lines_mut_persists_appdata_allows_reentrancy_and_recovers_from_panic() {
             ..TerminalSize::default()
         },
         "test",
-    );
+    ));
     {
         let renderable = pane.renderable.lock();
         let mut inner = renderable.inner.borrow_mut();
@@ -281,12 +308,12 @@ fn with_lines_mut_persists_appdata_allows_reentrancy_and_recovers_from_panic() {
         }
     }
 
-    struct AttachAndReentrantCheck<'a> {
+    struct AttachAndMetadataCheck<'a> {
         pane: &'a super::ClientPane,
         retained: &'a mut Vec<Arc<u64>>,
         saw_existing: usize,
     }
-    impl WithPaneLines for AttachAndReentrantCheck<'_> {
+    impl WithPaneLines for AttachAndMetadataCheck<'_> {
         fn with_lines_mut(&mut self, first_row: StableRowIndex, lines: &mut [&mut Line]) {
             // Re-entering ClientPane::get_metadata must not deadlock on renderable.
             let _ = self.pane.get_metadata();
@@ -307,7 +334,7 @@ fn with_lines_mut_persists_appdata_allows_reentrancy_and_recovers_from_panic() {
     }
 
     let mut retained = Vec::new();
-    let mut first = AttachAndReentrantCheck {
+    let mut first = AttachAndMetadataCheck {
         pane: &pane,
         retained: &mut retained,
         saw_existing: 0,
@@ -315,7 +342,7 @@ fn with_lines_mut_persists_appdata_allows_reentrancy_and_recovers_from_panic() {
     pane.with_lines_mut(0..3, &mut first);
     assert_eq!(first.saw_existing, 0);
 
-    let mut second = AttachAndReentrantCheck {
+    let mut second = AttachAndMetadataCheck {
         pane: &pane,
         retained: &mut retained,
         saw_existing: 0,
@@ -324,6 +351,38 @@ fn with_lines_mut_persists_appdata_allows_reentrancy_and_recovers_from_panic() {
     assert_eq!(
         second.saw_existing, 3,
         "appdata must persist across renders"
+    );
+
+    // Concurrent get_lines from another thread synchronizes and never observes blank lines.
+    let entered = Arc::new(Barrier::new(2));
+    let reader_pane = Arc::clone(&pane);
+    let reader_entered = Arc::clone(&entered);
+    let reader = std::thread::spawn(move || {
+        reader_entered.wait();
+        let (_, lines) = reader_pane.get_lines(0..3);
+        lines
+            .into_iter()
+            .map(|l| l.as_str().into_owned())
+            .collect::<Vec<_>>()
+    });
+    struct SynchronizeWithReader {
+        entered: Arc<Barrier>,
+    }
+    impl WithPaneLines for SynchronizeWithReader {
+        fn with_lines_mut(&mut self, _first_row: StableRowIndex, lines: &mut [&mut Line]) {
+            self.entered.wait();
+            std::thread::sleep(Duration::from_millis(20));
+            assert_eq!(lines[0].as_str(), "line 0");
+        }
+    }
+    pane.with_lines_mut(0..3, &mut SynchronizeWithReader { entered });
+    assert_eq!(
+        reader.join().unwrap(),
+        vec![
+            "line 0".to_string(),
+            "line 1".to_string(),
+            "line 2".to_string(),
+        ]
     );
 
     // Panicking inside the callback must still restore all lines to the cache.
@@ -338,50 +397,13 @@ fn with_lines_mut_persists_appdata_allows_reentrancy_and_recovers_from_panic() {
     }));
     assert!(result.is_err());
 
-    let mut after_panic = AttachAndReentrantCheck {
+    let mut after_panic = AttachAndMetadataCheck {
         pane: &pane,
         retained: &mut retained,
         saw_existing: 0,
     };
     pane.with_lines_mut(0..3, &mut after_panic);
     assert_eq!(after_panic.saw_existing, 3);
-}
-
-#[test]
-fn with_lines_mut_respects_concurrent_invalidation_and_keeps_lag_overlay_ephemeral() {
-    let state = test_renderable(true);
-    {
-        let mut inner = state.inner.borrow_mut();
-        let config = config::configuration();
-        inner.put_line(0, line("hello", 1), &config, None);
-        inner.put_line(1, line("world", 1), &config, None);
-        // Make the pane tardy so row 0 (physical_top) gets the temporary lag overlay.
-        inner.last_recv_time = Instant::now() - Duration::from_secs(10);
-        inner.last_send_time = Instant::now();
-    }
-
-    let taken = state.take_lines_for_mut(0..2);
-    assert!(
-        taken.lines[0].as_str().contains("since last response"),
-        "top row should show lag indicator while tardy"
-    );
-    assert_eq!(taken.lines[1].as_str(), "world");
-
-    // Simulate make_all_stale running while lines are leased out.
-    state.inner.borrow_mut().make_all_stale();
-    state.restore_lines_after_mut(taken);
-
-    let inner = state.inner.borrow();
-    match inner.lines.peek(&0) {
-        Some(LineEntry::Stale(l)) => {
-            assert_eq!(l.as_str(), "hello", "lag overlay must not leak into cache");
-        }
-        other => panic!("expected Stale(hello) on row 0, got {:?}", other),
-    }
-    assert!(
-        matches!(inner.lines.peek(&1), Some(LineEntry::Stale(_))),
-        "row 1 must be restored as Stale after concurrent make_all_stale"
-    );
 }
 
 #[test]
@@ -439,12 +461,22 @@ fn attach_cached_shape_hash(
         .inner
         .borrow_mut()
         .put_line(0, line("prompt", 1), &config::configuration(), None);
-    let taken = state.take_lines_for_mut(0..1);
-    let l = &taken.lines[0];
-    let cached = std::sync::Arc::new((l.current_seqno(), l.compute_shape_hash()));
-    l.set_appdata(cached.clone());
-    state.restore_lines_after_mut(taken);
-    cached
+    struct Attach(Option<std::sync::Arc<(SequenceNo, [u8; 16])>>);
+    impl mux::pane::WithPaneLines for Attach {
+        fn with_lines_mut(
+            &mut self,
+            _first_row: wezterm_term::StableRowIndex,
+            lines: &mut [&mut Line],
+        ) {
+            let l = &lines[0];
+            let cached = std::sync::Arc::new((l.current_seqno(), l.compute_shape_hash()));
+            l.set_appdata(cached.clone());
+            self.0 = Some(cached);
+        }
+    }
+    let mut attach = Attach(None);
+    state.with_lines_mut(0..1, &mut attach);
+    attach.0.unwrap()
 }
 
 #[test]
@@ -452,29 +484,29 @@ fn lag_indicator_clears_appdata_on_overlaid_copy_without_disturbing_cache() {
     let state = test_renderable(true);
     let cached = attach_cached_shape_hash(&state);
     {
-        let mut inner = state.inner.borrow_mut();
-        inner.last_recv_time = Instant::now() - Duration::from_secs(10);
-        inner.last_send_time = Instant::now();
+        let inner = state.inner.borrow();
+        let mut liveness = inner.liveness.lock();
+        liveness.last_recv_time = Instant::now() - Duration::from_secs(10);
+        liveness.last_send_time = Instant::now();
     }
 
-    let taken = state.take_lines_for_mut(0..1);
-    assert_ne!(taken.lines[0].compute_shape_hash(), cached.1);
+    let overlaid = read_lines_via_with_lines_mut(&state, 0..1);
+    assert!(overlaid[0].0.contains("since last response"));
+    assert_ne!(overlaid[0].1, cached.1);
     assert!(
-        taken.lines[0].get_appdata().is_none(),
+        !overlaid[0].2,
         "lag overlay must invalidate cached shape hash on returned line"
     );
-    state.restore_lines_after_mut(taken);
 
     // Same for get_lines path.
     let (_, fetched) = state.get_lines(0..1);
     assert!(fetched[0].get_appdata().is_none());
 
-    // Once connection recovers, the underlying cached line still retains its appdata.
-    state.inner.borrow_mut().last_recv_time = Instant::now();
-    let recovered = state.take_lines_for_mut(0..1);
-    assert_eq!(recovered.lines[0].as_str(), "prompt");
-    assert!(recovered.lines[0].get_appdata().is_some());
-    state.restore_lines_after_mut(recovered);
+    // Once connection recovers, the underlying cached line still retains its text and appdata.
+    state.inner.borrow().liveness.lock().last_recv_time = Instant::now();
+    let recovered = read_lines_via_with_lines_mut(&state, 0..1);
+    assert_eq!(recovered[0].0, "prompt");
+    assert!(recovered[0].2);
 }
 
 #[test]
@@ -489,43 +521,43 @@ fn local_echo_and_paste_predictions_clear_appdata() {
         inner.last_input_rtt = 150;
         inner.predict_from_key_event(super::KeyCode::Char('X'), super::KeyModifiers::NONE);
     }
-    let taken = state.take_lines_for_mut(0..1);
-    assert_ne!(taken.lines[0].compute_shape_hash(), cached.1);
+    let after_char = read_lines_via_with_lines_mut(&state, 0..1);
+    assert_ne!(after_char[0].1, cached.1);
     assert!(
-        taken.lines[0].get_appdata().is_none(),
+        !after_char[0].2,
         "predictive char echo must clear stale appdata"
     );
-    // Re-attach appdata and test Backspace, Delete, and paste prediction.
-    let next_cached = std::sync::Arc::new((
-        taken.lines[0].current_seqno(),
-        taken.lines[0].compute_shape_hash(),
-    ));
-    taken.lines[0].set_appdata(next_cached.clone());
-    state.restore_lines_after_mut(taken);
 
+    // Re-attach appdata and test Backspace and paste prediction.
+    let next_cached = std::sync::Arc::new((1usize, after_char[0].1));
+    struct Reattach(std::sync::Arc<(SequenceNo, [u8; 16])>);
+    impl mux::pane::WithPaneLines for Reattach {
+        fn with_lines_mut(
+            &mut self,
+            _first_row: wezterm_term::StableRowIndex,
+            lines: &mut [&mut Line],
+        ) {
+            lines[0].set_appdata(self.0.clone());
+        }
+    }
+    state.with_lines_mut(0..1, &mut Reattach(next_cached.clone()));
     state
         .inner
         .borrow_mut()
         .predict_from_key_event(super::KeyCode::Backspace, super::KeyModifiers::NONE);
-    let taken = state.take_lines_for_mut(0..1);
+    let after_bs = read_lines_via_with_lines_mut(&state, 0..1);
     assert!(
-        taken.lines[0].get_appdata().is_none(),
+        !after_bs[0].2,
         "predictive backspace must clear stale appdata"
     );
-    let paste_cached = std::sync::Arc::new((
-        taken.lines[0].current_seqno(),
-        taken.lines[0].compute_shape_hash(),
-    ));
-    taken.lines[0].set_appdata(paste_cached.clone());
-    state.restore_lines_after_mut(taken);
 
+    state.with_lines_mut(0..1, &mut Reattach(next_cached.clone()));
     state.inner.borrow_mut().predict_from_paste("abc");
-    let taken = state.take_lines_for_mut(0..1);
+    let after_paste = read_lines_via_with_lines_mut(&state, 0..1);
     assert!(
-        taken.lines[0].get_appdata().is_none(),
+        !after_paste[0].2,
         "predictive paste must clear stale appdata"
     );
-    state.restore_lines_after_mut(taken);
 }
 
 #[test]
@@ -562,85 +594,96 @@ fn taller_viewport_after_resize_grows_cache_capacity() {
             .borrow_mut()
             .put_line(r, line("content", 1), &config, None);
     }
-    let taken = state.take_lines_for_mut(0..(rows as isize));
-    let present = taken
-        .lines
+    let visible = read_lines_via_with_lines_mut(&state, 0..(rows as isize));
+    let present = visible
         .iter()
-        .filter(|l| l.as_str() == "content")
+        .filter(|(text, _, _)| text == "content")
         .count();
     assert_eq!(present, rows);
-    state.restore_lines_after_mut(taken);
 }
 
 #[test]
-fn idle_evicted_rows_are_not_reported_dirty_until_invalidated() {
+fn idle_relay_after_palette_change_eviction_and_scrollback_trim_reports_no_phantom_dirty_rows() {
     promise::spawn::set_schedulers(Box::new(drop), Box::new(drop));
     let state = test_renderable(false);
     let config = config::configuration();
+    let end = 4000;
+    let live_start;
     {
         let mut inner = state.inner.borrow_mut();
-        // Force LRU evictions with a small capacity.
+        let rows = config.scrollback_lines + inner.dimensions.viewport_rows;
+        live_start = end - rows as isize;
+        inner.dimensions.scrollback_top = live_start;
+        inner.dimensions.scrollback_rows = rows;
+        inner.dimensions.physical_top = end - inner.dimensions.viewport_rows as isize;
+        inner.ensure_cache_capacity();
+        for row in 0..end {
+            inner.put_line(row, line("content", 1), &config, None);
+        }
+    }
+    let seq = state.get_current_seqno();
+    assert!(state.get_changed_since(0..end, seq).is_empty());
+
+    // Simulate a palette change (make_all_stale) followed by refreshing only the viewport.
+    {
+        let mut inner = state.inner.borrow_mut();
+        inner.make_all_stale();
+        let top = inner.dimensions.physical_top;
+        for row in top..end {
+            inner.put_line(row, line("content", 1), &config, None);
+        }
+    }
+    let seq = state.get_current_seqno();
+    assert!(state.get_changed_since(0..end, seq).is_empty());
+    assert!(state.get_changed_since(0..end, seq).is_empty());
+
+    // Even at seqno = 0, rows before scrollback_top are never reported dirty.
+    let initial = state.get_changed_since(0..end, 0);
+    assert!(initial.iter().all(|r| r.start >= live_start));
+
+    // Also verify small-cache eviction + make_all_stale + remote !fetchable dirty notification.
+    let small = test_renderable(false);
+    {
+        let mut inner = small.inner.borrow_mut();
         inner.lines = lru::LruCache::new(std::num::NonZeroUsize::new(64).unwrap());
+        inner.dimensions.scrollback_top = 20;
         inner.dimensions.physical_top = 176;
-        inner.dimensions.scrollback_rows = 200;
+        inner.dimensions.scrollback_rows = 180;
         for r in 0..200 {
             inner.put_line(r, line("content", 1), &config, None);
         }
-        assert!(inner.lines.peek(&0).is_none());
+        assert!(inner.lines.peek(&20).is_none());
         assert!(inner.lines.peek(&199).is_some());
     }
-    let seq = state.get_current_seqno();
-    assert!(
-        state.get_changed_since(0..200, seq).is_empty(),
-        "clean evicted rows must not be reported dirty at current seqno"
-    );
-    // An older seqno still reports evicted rows as dirty.
-    assert!(!state.get_changed_since(0..200, 0).is_empty());
+    let seq = small.get_current_seqno();
+    assert!(small.get_changed_since(0..200, seq).is_empty());
 
-    // A remote dirty notification for an evicted row outside the viewport marks it dirty again.
+    small.inner.borrow_mut().make_all_stale();
+    assert!(
+        small.get_changed_since(0..200, seq).is_empty(),
+        "make_all_stale must not turn clean evicted rows into perpetual dirty rows"
+    );
+
+    // An older seqno still sees evicted live rows (clamped to scrollback_top) as dirty.
+    let older = small.get_changed_since(0..200, 0);
+    assert!(older.contains(20));
+    assert!(!older.contains(19));
+
+    // A remote dirty delta for an uncached scrollback row reports dirty once, then settles.
     {
-        let mut inner = state.inner.borrow_mut();
-        inner.evicted_rows.remove(10);
+        let mut inner = small.inner.borrow_mut();
+        let next_seq = inner.seqno + 1;
+        inner.seqno = next_seq;
+        inner.evicted_rows.remove(50);
+        inner.dirty_uncached.add(50);
+        inner.dirty_uncached_seqno = next_seq;
     }
-    let dirty = state.get_changed_since(0..200, seq);
-    assert!(dirty.contains(10));
-    assert_eq!(dirty.len(), 1);
-
-    // make_all_stale clears evicted cleanliness tracking too.
-    state.inner.borrow_mut().make_all_stale();
-    assert!(!state.get_changed_since(0..200, seq).is_empty());
-}
-
-#[test]
-fn reentrant_read_preserves_leased_row_while_allowing_server_updates() {
-    promise::spawn::set_schedulers(Box::new(drop), Box::new(drop));
-    let state = test_renderable(false);
-    let _cached = attach_cached_shape_hash(&state);
-
-    // Case 1: nested get_lines while row 0 is leased must not discard cached row 0.
-    let taken = state.take_lines_for_mut(0..1);
-    let _ = state.get_lines(0..1);
+    let dirty_once = small.get_changed_since(0..200, seq);
+    assert!(dirty_once.contains(50));
+    assert_eq!(dirty_once.len(), 1);
+    let after_seq = small.get_current_seqno();
     assert!(
-        matches!(
-            state.inner.borrow().lines.peek(&0),
-            Some(LineEntry::Leased { .. })
-        ),
-        "nested get_lines must keep leased marker intact instead of installing Fetching"
+        small.get_changed_since(0..200, after_seq).is_empty(),
+        "uncached remote dirty row must not repeat on subsequent idle polls"
     );
-    state.restore_lines_after_mut(taken);
-
-    let after = state.take_lines_for_mut(0..1);
-    assert_eq!(after.lines[0].as_str(), "prompt");
-    assert!(after.lines[0].get_appdata().is_some());
-
-    // Case 2: a genuine server push arriving while row 0 is leased must win over restoration.
-    state
-        .inner
-        .borrow_mut()
-        .put_line(0, line("server update", 10), &config::configuration(), None);
-    state.restore_lines_after_mut(after);
-
-    let latest = state.take_lines_for_mut(0..1);
-    assert_eq!(latest.lines[0].as_str(), "server update");
-    state.restore_lines_after_mut(latest);
 }

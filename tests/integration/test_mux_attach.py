@@ -513,15 +513,16 @@ def test_adoption_skips_panes_the_server_only_relays(mux_pair, wezterm_binaries,
         observer.close()
 
 
+@pytest.mark.parametrize("lines", [3000, 3539])
 def test_relayed_scrollback_reaches_a_client_of_the_relaying_mux(
-    mux_pair, wezterm_binaries, isolated_env
+    mux_pair, wezterm_binaries, isolated_env, lines
 ):
     local, _ = mux_pair
     source = int(local.cli("spawn", "--new-window"))
-    burst = ("/bin/sh", "-c", "seq 1 3000; exec sleep 60")
+    burst = ("/bin/sh", "-c", f"seq 1 {lines}; exec sleep 60")
     relayed = int(local.cli("spawn", "--pane-id", source, "--domain-name", "proxied", "--", *burst))
     # Reading only the viewport leaves the scrollback uncached on the relaying mux.
-    wait_for(lambda: "\n3000" in local.cli("get-text", "--pane-id", relayed))
+    wait_for(lambda: f"\n{lines}" in local.cli("get-text", "--pane-id", relayed))
 
     # A GUI attaches to its localmux the same way: an ordinary client domain.
     observer = observer_of(local, wezterm_binaries, isolated_env, local_pane_layout=False)
@@ -529,13 +530,16 @@ def test_relayed_scrollback_reaches_a_client_of_the_relaying_mux(
         observer.cli("spawn", "--new-window", "--domain-name", "hop")
 
         def mirrors(pane):
-            return "\n3000" in observer.cli("get-text", "--pane-id", pane["pane_id"])
+            return f"\n{lines}" in observer.cli("get-text", "--pane-id", pane["pane_id"])
 
         (mirrored,) = wait_for(lambda: [p["pane_id"] for p in observer.cli.panes() if mirrors(p)])
-        scrollback = "\n".join(map(str, range(1, 3001)))
+        scrollback = "\n".join(map(str, range(1, lines + 1)))
         wait_for(
             lambda: (
-                scrollback in observer.cli("get-text", "--pane-id", mirrored, "--start-line", -3100)
+                scrollback
+                in observer.cli(
+                    "get-text", "--pane-id", mirrored, "--start-line", str(-(lines + 100))
+                )
             )
         )
     finally:
