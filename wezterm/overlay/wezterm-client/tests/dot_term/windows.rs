@@ -1,7 +1,7 @@
 use super::*;
 use mux::tab::{PaneEntry, PaneNode};
 
-pub(super) static MUX_TEST_LOCK: Mutex<()> = Mutex::new(());
+pub(crate) static MUX_TEST_LOCK: Mutex<()> = Mutex::new(());
 
 fn snapshot() -> ListPanesResponse {
     ListPanesResponse {

@@ -674,9 +674,7 @@ fn idle_relay_after_palette_change_eviction_and_scrollback_trim_reports_no_phant
         let mut inner = small.inner.borrow_mut();
         let next_seq = inner.seqno + 1;
         inner.seqno = next_seq;
-        inner.evicted_rows.remove(50);
-        inner.dirty_uncached.add(50);
-        inner.dirty_uncached_seqno = next_seq;
+        inner.uncached_seqno.insert_range(50, 51, next_seq);
     }
     let dirty_once = small.get_changed_since(0..200, seq);
     assert!(dirty_once.contains(50));
@@ -686,4 +684,97 @@ fn idle_relay_after_palette_change_eviction_and_scrollback_trim_reports_no_phant
         small.get_changed_since(0..200, after_seq).is_empty(),
         "uncached remote dirty row must not repeat on subsequent idle polls"
     );
+}
+
+#[test]
+fn distinct_scrollback_invalidations_only_report_newly_dirtied_rows() {
+    use mux::Mux;
+    use std::sync::Arc;
+
+    let _serial = crate::domain::dot_term_window_tests::MUX_TEST_LOCK
+        .lock()
+        .unwrap();
+    promise::spawn::set_schedulers(Box::new(drop), Box::new(drop));
+    let mux = Arc::new(Mux::new(None));
+    Mux::set_mux(&mux);
+    struct Cleanup;
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            Mux::shutdown();
+        }
+    }
+    let _cleanup = Cleanup;
+
+    let state = test_renderable(false);
+    {
+        let mut inner = state.inner.borrow_mut();
+        inner.dimensions.physical_top = 176;
+        inner.dimensions.scrollback_rows = 200;
+        inner.put_line(176, line("cursor", 1), &config::configuration(), None);
+        inner.cursor_position.y = 176;
+    }
+    let notify = |range: std::ops::Range<isize>| {
+        let mut inner = state.inner.borrow_mut();
+        let delta = codec::GetPaneRenderChangesResponse {
+            pane_id: 1,
+            mouse_grabbed: false,
+            alt_screen_active: false,
+            cursor_position: inner.cursor_position,
+            dimensions: inner.dimensions,
+            dirty_lines: vec![range],
+            title: "test".to_string(),
+            working_dir: None,
+            bonus_lines: Vec::<(isize, Line)>::new().into(),
+            input_serial: None,
+            seqno: inner.seqno + 1,
+        };
+        inner.apply_changes_to_surface(delta, vec![(176, line("cursor", 1))]);
+    };
+
+    let before = state.get_current_seqno();
+    notify(0..150);
+    let seq1 = state.get_current_seqno();
+    assert_eq!(state.get_changed_since(0..200, before).len(), 150);
+    assert!(state.get_changed_since(0..200, seq1).is_empty());
+
+    // Invalidating one additional uncached row must not re-dirty the prior 150 rows.
+    notify(150..151);
+    let seq2 = state.get_current_seqno();
+    let again = state.get_changed_since(0..200, seq1);
+    assert_eq!(again.len(), 1);
+    assert!(again.contains(150));
+    assert!(state.get_changed_since(0..200, seq2).is_empty());
+
+    // Invalidating a middle sub-range splits cleanly without re-dirtying neighbors.
+    notify(50..60);
+    let mid = state.get_changed_since(0..200, seq2);
+    assert_eq!(mid.len(), 10);
+    assert!(mid.contains(50));
+    assert!(mid.contains(59));
+    assert!(!mid.contains(49));
+    assert!(!mid.contains(60));
+}
+
+#[test]
+fn row_seqno_map_splits_coalesces_and_prunes_ranges() {
+    let mut map = super::RowSeqnoMap::default();
+    map.insert_range(0, 100, 1);
+    map.insert_range(100, 150, 1);
+    assert_eq!(map.ranges.len(), 1, "adjacent equal seqnos should coalesce");
+
+    map.insert_range(40, 60, 2);
+    assert_eq!(map.ranges.len(), 3);
+    assert_eq!(map.get(39), Some(1));
+    assert_eq!(map.get(40), Some(2));
+    assert_eq!(map.get(59), Some(2));
+    assert_eq!(map.get(60), Some(1));
+
+    // Re-inserting original seqno heals the split back into a single range.
+    map.insert_range(40, 60, 1);
+    assert_eq!(map.ranges.len(), 1);
+
+    map.prune_before(25);
+    assert_eq!(map.get(24), None);
+    assert_eq!(map.get(25), Some(1));
+    assert_eq!(map.get(149), Some(1));
 }

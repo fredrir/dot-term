@@ -83,7 +83,7 @@ index df3351365d125f21db6bc987fcbf4d3a61fefe5f..bae3b991c79053b5a3673819df461a5c
          move_pane_to_new_tab,
          MovePaneToNewTab,
 diff --git a/wezterm-client/src/domain.rs b/wezterm-client/src/domain.rs
-index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..3538aa18b2deb7ede45c52501b3ffd6ed179bb18 100644
+index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..12ca9817dac5a91d5dc69e329fca6539c25a6526 100644
 --- a/wezterm-client/src/domain.rs
 +++ b/wezterm-client/src/domain.rs
 @@ -17,6 +17,14 @@ use std::collections::{HashMap, HashSet};
@@ -96,7 +96,7 @@ index 02fac8cbc6a448d6cbcec7d45778796bdfa12db7..3538aa18b2deb7ede45c52501b3ffd6e
 +
 +#[cfg(test)]
 +#[path = "../tests/dot_term/windows.rs"]
-+mod dot_term_window_tests;
++pub(crate) mod dot_term_window_tests;
 +
  pub struct ClientInner {
      pub client: Client,
@@ -691,10 +691,10 @@ index 3461571fbd0cb8c2e3906de7924df4589c617fbf..e80787bb90ae27df10484faae49d270a
  mod mousestate;
  mod renderable;
 diff --git a/wezterm-client/src/pane/renderable.rs b/wezterm-client/src/pane/renderable.rs
-index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7d56ec67d 100644
+index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..540583a3656f374d17397ce5de17658a84aa676a 100644
 --- a/wezterm-client/src/pane/renderable.rs
 +++ b/wezterm-client/src/pane/renderable.rs
-@@ -1,12 +1,14 @@
+@@ -1,17 +1,19 @@
  use crate::domain::ClientInner;
  use crate::pane::clientpane::ClientPane;
 +use crate::pane::location::PaneLocation;
@@ -710,6 +710,12 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
  use promise::BrokenPromise;
  use rangeset::*;
  use ratelim::RateLimiter;
+ use std::cell::RefCell;
+-use std::collections::HashMap;
++use std::collections::{BTreeMap, HashMap};
+ use std::num::NonZeroUsize;
+ use std::ops::Range;
+ use std::sync::atomic::{AtomicBool, Ordering};
 @@ -26,6 +28,43 @@ use wezterm_term::{KeyCode, KeyModifiers, Line, StableRowIndex};
  
  const MAX_POLL_INTERVAL: Duration = Duration::from_secs(30);
@@ -754,7 +760,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
  
  #[derive(Debug)]
  enum LineEntry {
-@@ -53,6 +92,54 @@ impl LineEntry {
+@@ -53,6 +92,136 @@ impl LineEntry {
      }
  }
  
@@ -806,10 +812,92 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
 +#[path = "../../tests/dot_term/renderable.rs"]
 +mod dot_term_renderable_tests;
 +
++/// Compact interval map from non-overlapping half-open row ranges `[start, end)`
++/// to their last-known `SequenceNo` (for evicted or uncached-dirty rows).
++#[derive(Default)]
++struct RowSeqnoMap {
++    ranges: BTreeMap<StableRowIndex, (StableRowIndex, SequenceNo)>,
++}
++
++impl RowSeqnoMap {
++    fn get(&self, row: StableRowIndex) -> Option<SequenceNo> {
++        self.ranges
++            .range(..=row)
++            .next_back()
++            .and_then(|(&start, &(end, seqno))| (row >= start && row < end).then_some(seqno))
++    }
++
++    fn remove(&mut self, row: StableRowIndex) {
++        if let Some(end) = row.checked_add(1) {
++            self.remove_range(row, end);
++        }
++    }
++
++    fn prune_before(&mut self, scrollback_top: StableRowIndex) {
++        if scrollback_top > StableRowIndex::MIN {
++            self.remove_range(StableRowIndex::MIN, scrollback_top);
++        }
++    }
++
++    fn remove_range(&mut self, start: StableRowIndex, end: StableRowIndex) {
++        if start >= end {
++            return;
++        }
++        if let Some((&prev_start, &(prev_end, prev_seq))) = self.ranges.range(..start).next_back() {
++            if prev_end > start {
++                self.ranges.insert(prev_start, (start, prev_seq));
++                if prev_end > end {
++                    self.ranges.insert(end, (prev_end, prev_seq));
++                    return;
++                }
++            }
++        }
++        let to_remove: Vec<StableRowIndex> =
++            self.ranges.range(start..end).map(|(&k, _)| k).collect();
++        let mut tail = None;
++        for key in to_remove {
++            if let Some((iv_end, iv_seq)) = self.ranges.remove(&key) {
++                if iv_end > end {
++                    tail = Some((end, iv_end, iv_seq));
++                }
++            }
++        }
++        if let Some((tail_start, tail_end, tail_seq)) = tail {
++            self.ranges.insert(tail_start, (tail_end, tail_seq));
++        }
++    }
++
++    fn insert_range(
++        &mut self,
++        mut start: StableRowIndex,
++        mut end: StableRowIndex,
++        seqno: SequenceNo,
++    ) {
++        if start >= end {
++            return;
++        }
++        self.remove_range(start, end);
++
++        if let Some((&prev_start, &(prev_end, prev_seq))) = self.ranges.range(..start).next_back() {
++            if prev_end == start && prev_seq == seqno {
++                self.ranges.remove(&prev_start);
++                start = prev_start;
++            }
++        }
++        if let Some(&(next_end, next_seq)) = self.ranges.get(&end) {
++            if next_seq == seqno {
++                self.ranges.remove(&end);
++                end = next_end;
++            }
++        }
++        self.ranges.insert(start, (end, seqno));
++    }
++}
++
  pub struct RenderableInner {
      pub client: Arc<ClientInner>,
      remote_pane_id: PaneId,
-@@ -60,20 +147,25 @@ pub struct RenderableInner {
+@@ -60,20 +229,21 @@ pub struct RenderableInner {
      last_poll: Instant,
      pub dead: bool,
      poll_in_progress: AtomicBool,
@@ -819,12 +907,8 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
      pub dimensions: RenderableDimensions,
  
      lines: LruCache<StableRowIndex, LineEntry>,
-+    /// Rows that were clean or stale when evicted by LRU pressure (not remotely dirtied).
-+    evicted_rows: RangeSet<StableRowIndex>,
-+    evicted_max_seqno: SequenceNo,
-+    /// Uncached scrollback rows explicitly invalidated by a remote delta.
-+    dirty_uncached: RangeSet<StableRowIndex>,
-+    dirty_uncached_seqno: SequenceNo,
++    /// Per-range last-known sequence numbers for LRU-evicted and remotely invalidated uncached rows.
++    uncached_seqno: RowSeqnoMap,
      pub title: String,
      pub working_dir: Option<Url>,
 +    pub location: PaneLocation,
@@ -838,7 +922,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
      last_late_dirty: Instant,
      last_input_rtt: u64,
  
-@@ -99,20 +191,25 @@ impl RenderableInner {
+@@ -99,20 +269,22 @@ impl RenderableInner {
              client: Arc::clone(client),
              remote_pane_id,
              local_pane_id,
@@ -857,10 +941,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
 +                dimensions.viewport_rows,
 +                dimensions.scrollback_rows,
 +            )),
-+            evicted_rows: RangeSet::new(),
-+            evicted_max_seqno: SEQ_ZERO,
-+            dirty_uncached: RangeSet::new(),
-+            dirty_uncached_seqno: SEQ_ZERO,
++            uncached_seqno: RowSeqnoMap::default(),
              title: title.to_string(),
              working_dir: None,
 +            location: PaneLocation::default(),
@@ -871,7 +952,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
              last_late_dirty: now,
              last_input_rtt: 0,
              input_serial: InputSerial::empty(),
-@@ -125,12 +222,7 @@ impl RenderableInner {
+@@ -125,12 +297,7 @@ impl RenderableInner {
      /// tried to send something than receive something, the UI is worth
      /// showing.
      pub fn is_tardy(&self) -> bool {
@@ -885,7 +966,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
      }
  
      /// Predictive echo can be noisy when the link is working well,
-@@ -181,11 +273,13 @@ impl RenderableInner {
+@@ -181,11 +348,13 @@ impl RenderableInner {
              }
              KeyCode::Delete => {
                  line.erase_cell(self.cursor_position.x, SEQ_ZERO);
@@ -899,7 +980,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
                  }
              }
              KeyCode::Char(c) => {
-@@ -198,6 +292,7 @@ impl RenderableInner {
+@@ -198,6 +367,7 @@ impl RenderableInner {
  
                  let width = cell.width();
                  line.set_cell(self.cursor_position.x, cell, SEQ_ZERO);
@@ -907,7 +988,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
                  // Adjust the cursor to reflect the width of this new cell
                  self.cursor_position.x += width;
              }
-@@ -233,15 +328,14 @@ impl RenderableInner {
+@@ -233,15 +403,14 @@ impl RenderableInner {
          match self.lines.pop(&row) {
              Some(LineEntry::Stale(mut line)) | Some(LineEntry::Line(mut line)) => {
                  self.apply_prediction(c, &mut line);
@@ -926,7 +1007,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
              }
              None => {}
          }
-@@ -255,14 +349,20 @@ impl RenderableInner {
+@@ -255,14 +424,20 @@ impl RenderableInner {
          let text_line = Line::from_text(text, &attrs, SEQ_ZERO, None);
  
          if row == 0 {
@@ -947,7 +1028,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
              self.cursor_position.x = line.len();
          }
      }
-@@ -281,15 +381,14 @@ impl RenderableInner {
+@@ -281,15 +456,14 @@ impl RenderableInner {
              match self.lines.pop(&row) {
                  Some(LineEntry::Stale(mut line)) | Some(LineEntry::Line(mut line)) => {
                      self.apply_paste_prediction(idx, paste_line, &mut line);
@@ -966,7 +1047,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
                  }
                  None => {}
              }
-@@ -297,9 +396,63 @@ impl RenderableInner {
+@@ -297,9 +471,60 @@ impl RenderableInner {
          self.cursor_position.y += lines.len().saturating_sub(1) as StableRowIndex;
      }
  
@@ -982,24 +1063,21 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
 +    }
 +
 +    fn prune_history_before_scrollback_top(&mut self) {
-+        let top = self.dimensions.scrollback_top;
-+        if top > StableRowIndex::MIN {
-+            self.evicted_rows.remove_range(StableRowIndex::MIN..top);
-+            self.dirty_uncached.remove_range(StableRowIndex::MIN..top);
-+        }
++        self.uncached_seqno
++            .prune_before(self.dimensions.scrollback_top);
 +    }
 +
 +    fn cache_put(&mut self, row: StableRowIndex, entry: LineEntry) {
-+        self.evicted_rows.remove(row);
-+        self.dirty_uncached.remove(row);
++        self.uncached_seqno.remove(row);
 +        if let Some((evicted_row, evicted_entry)) = self.lines.push(row, entry) {
 +            if evicted_row != row {
 +                match evicted_entry {
 +                    LineEntry::Line(line) | LineEntry::Stale(line) => {
 +                        let seqno = line.current_seqno();
 +                        if seqno != SEQ_ZERO && evicted_row >= self.dimensions.scrollback_top {
-+                            self.evicted_rows.add(evicted_row);
-+                            self.evicted_max_seqno = self.evicted_max_seqno.max(seqno);
++                            if let Some(end) = evicted_row.checked_add(1) {
++                                self.uncached_seqno.insert_range(evicted_row, end, seqno);
++                            }
 +                        }
 +                    }
 +                    _ => {}
@@ -1032,7 +1110,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
      }
  
      pub fn apply_changes_to_surface(
-@@ -313,8 +466,11 @@ impl RenderableInner {
+@@ -313,8 +538,11 @@ impl RenderableInner {
              self.remote_pane_id
          );
          let now = Instant::now();
@@ -1046,7 +1124,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
  
          let mut dirty = RangeSet::new();
          for r in delta.dirty_lines {
-@@ -350,15 +506,23 @@ impl RenderableInner {
+@@ -350,15 +578,23 @@ impl RenderableInner {
              self.cursor_position = delta.cursor_position;
          }
          self.dimensions = delta.dimensions;
@@ -1072,32 +1150,25 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
  
          let config = configuration();
          for (stable_row, line) in bonus_lines {
-@@ -374,6 +538,7 @@ impl RenderableInner {
+@@ -374,6 +610,7 @@ impl RenderableInner {
          Mux::get().notify(mux::MuxNotification::PaneOutput(self.local_pane_id));
  
          let mut to_fetch = RangeSet::new();
-+        let mut marked_uncached_dirty = false;
++        let mut uncached_dirty = RangeSet::new();
          log::trace!("dirty as of seq {} -> {:?}", delta.seqno, dirty);
          for r in dirty.iter() {
              for stable_row in r.clone() {
-@@ -382,11 +547,16 @@ impl RenderableInner {
-                 // If it is outside that region, remove it from our cache
-                 // so that we'll fetch it on demand later.
-                 let fetchable = stable_row >= delta.dimensions.physical_top;
-+                self.evicted_rows.remove(stable_row);
-                 let prior = self.lines.pop(&stable_row);
-                 let prior_kind = prior.as_ref().map(|e| e.kind());
+@@ -387,6 +624,9 @@ impl RenderableInner {
                  if !fetchable {
                      log::trace!("make {} stale bcos not fetchable", stable_row);
                      self.make_stale(stable_row);
 +                    if stable_row >= delta.dimensions.scrollback_top {
-+                        self.dirty_uncached.add(stable_row);
-+                        marked_uncached_dirty = true;
++                        uncached_dirty.add(stable_row);
 +                    }
                      continue;
                  }
                  to_fetch.add(stable_row);
-@@ -402,9 +572,13 @@ impl RenderableInner {
+@@ -402,7 +642,7 @@ impl RenderableInner {
                      prior_kind,
                      entry.kind()
                  );
@@ -1105,14 +1176,27 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
 +                self.cache_put(stable_row, entry);
              }
          }
-+        if marked_uncached_dirty {
-+            self.seqno = (self.seqno + 1).max(delta.seqno);
-+            self.dirty_uncached_seqno = self.seqno;
-+        }
          if !to_fetch.is_empty() {
-             if self.fetch_limiter.non_blocking_admittance_check(1) {
-                 self.schedule_fetch_lines(to_fetch, now);
-@@ -423,8 +597,13 @@ impl RenderableInner {
+@@ -416,15 +656,32 @@ impl RenderableInner {
+                 for r in to_fetch.iter() {
+                     for stable_row in r.clone() {
+                         self.make_stale(stable_row);
++                        if self.lines.peek(&stable_row).is_none()
++                            && stable_row >= delta.dimensions.scrollback_top
++                        {
++                            uncached_dirty.add(stable_row);
++                        }
+                     }
+                 }
+             }
+         }
++        if !uncached_dirty.is_empty() {
++            self.seqno = (self.seqno + 1).max(delta.seqno);
++            for r in uncached_dirty.iter() {
++                self.uncached_seqno
++                    .insert_range(r.start, r.end, self.seqno);
++            }
++        }
      }
  
      pub fn make_all_stale(&mut self) {
@@ -1127,7 +1211,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
              let entry = match entry {
                  LineEntry::Stale(old) | LineEntry::Line(old) => LineEntry::Stale(old),
                  entry => entry,
-@@ -434,12 +613,30 @@ impl RenderableInner {
+@@ -434,12 +691,30 @@ impl RenderableInner {
          self.lines = lines;
      }
  
@@ -1149,7 +1233,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
 +    }
 +
      fn make_stale(&mut self, stable_row: StableRowIndex) {
-+        self.evicted_rows.remove(stable_row);
++        self.uncached_seqno.remove(stable_row);
          match self.lines.pop(&stable_row) {
              Some(LineEntry::Stale(old))
              | Some(LineEntry::Line(old))
@@ -1159,7 +1243,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
              }
              Some(LineEntry::Fetching(_)) | None => {}
          }
-@@ -454,42 +651,10 @@ impl RenderableInner {
+@@ -454,42 +729,10 @@ impl RenderableInner {
      ) {
          line.scan_and_create_hyperlinks(&config.hyperlink_rules);
  
@@ -1206,7 +1290,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
      }
  
      fn schedule_fetch_lines(&mut self, to_fetch: RangeSet<StableRowIndex>, now: Instant) {
-@@ -569,7 +734,7 @@ impl RenderableInner {
+@@ -569,7 +812,7 @@ impl RenderableInner {
                                  Some(entry) => entry,
                                  None => continue,
                              };
@@ -1215,7 +1299,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
                          }
                      }
                  }
-@@ -589,13 +754,15 @@ impl RenderableInner {
+@@ -589,13 +832,15 @@ impl RenderableInner {
              return Ok(());
          }
  
@@ -1237,7 +1321,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
  
          self.last_poll = Instant::now();
          self.poll_in_progress.store(true, Ordering::SeqCst);
-@@ -626,7 +793,7 @@ impl RenderableInner {
+@@ -626,7 +871,7 @@ impl RenderableInner {
                  let mut inner = renderable.inner.borrow_mut();
  
                  inner.dead = !alive;
@@ -1246,7 +1330,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
                  inner.poll_in_progress.store(false, Ordering::SeqCst);
              }
              Ok::<(), anyhow::Error>(())
-@@ -719,11 +886,186 @@ pub(crate) async fn hydrate_lines(
+@@ -719,11 +964,186 @@ pub(crate) async fn hydrate_lines(
      line_by_idx.into_iter().collect()
  }
  
@@ -1433,7 +1517,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
      pub fn get_lines(&self, lines: Range<StableRowIndex>) -> (StableRowIndex, Vec<Line>) {
          let mut inner = self.inner.borrow_mut();
          let mut result = vec![];
-@@ -763,28 +1105,11 @@ impl RenderableState {
+@@ -763,28 +1183,11 @@ impl RenderableState {
  
              if inner.client.overlay_lag_indicator && idx == inner.dimensions.physical_top {
                  if inner.is_tardy() {
@@ -1464,7 +1548,7 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
          }
  
          log::trace!(
-@@ -820,10 +1145,20 @@ impl RenderableState {
+@@ -820,10 +1223,17 @@ impl RenderableState {
          }
  
          let mut result = RangeSet::new();
@@ -1475,12 +1559,9 @@ index 68fa518f8305eec2035c9a69b7f2b9946ed89e56..dd71df3754073ea00bc1fdd51b865ef7
 +            match inner.lines.peek(&r) {
                  None => {
 -                    result.add(r);
-+                    let is_dirty = if inner.dirty_uncached.contains(r) {
-+                        inner.dirty_uncached_seqno > seqno
-+                    } else if inner.evicted_rows.contains(r) {
-+                        inner.evicted_max_seqno > seqno
-+                    } else {
-+                        seqno == SEQ_ZERO
++                    let is_dirty = match inner.uncached_seqno.get(r) {
++                        Some(row_seqno) => row_seqno > seqno,
++                        None => seqno == SEQ_ZERO,
 +                    };
 +                    if is_dirty {
 +                        result.add(r);
