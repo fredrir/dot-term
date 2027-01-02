@@ -12,7 +12,6 @@ struct MuxTab: Identifiable, Hashable {
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
-/// Every host's tabs as one list.
 @MainActor
 @Observable
 final class Sessions {
@@ -55,22 +54,25 @@ final class Sessions {
         HostStorage.save(hosts)
     }
 
-    /// Tabs grouped by the machine their shell runs on.
     func groups(matching query: String) -> [(machine: String, tabs: [MuxTab])] {
         let online = Set(all.filter { $0.status == .online }.map(\.host.name))
-        var groups = Dictionary(uniqueKeysWithValues: hosts.map { ($0.name, [MuxTab]()) })
+        var known = hosts.map { (machine: $0.name, tabs: [MuxTab]()) }
+        var others: [String: [MuxTab]] = [:]
         for session in all where session.status == .online {
             for pane in session.panes where Self.isListed(pane, online: online) {
                 let tab = MuxTab(session: session, pane: pane)
                 guard query.isEmpty || tab.matches(query) else { continue }
-                let machine = tab.machine.flatMap { groups[$0] == nil ? nil : $0 }
-                groups[machine ?? session.host.name, default: []].append(tab)
+                let machine = tab.machine ?? session.host.name
+                if let index = known.firstIndex(where: { $0.machine.lowercased() == machine.lowercased() }) {
+                    known[index].tabs.append(tab)
+                } else {
+                    others[machine, default: []].append(tab)
+                }
             }
         }
-        return hosts.map { ($0.name, groups[$0.name] ?? []) }
+        return known + others.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
     }
 
-    /// A shell opened from another host also has a hidden tab here; that host lists it while online.
     private static func isListed(_ pane: PaneSummary, online: Set<String>) -> Bool {
         let backing = "__backing:"
         if pane.workspace.hasPrefix(backing) {
@@ -92,7 +94,6 @@ extension MuxTab {
 
     private var rawTitle: String { pane.tabTitle.isEmpty ? pane.title : pane.tabTitle }
 
-    /// Coding agents put a status glyph in front of the title.
     var activity: Activity? {
         guard let first = rawTitle.unicodeScalars.first else { return nil }
         switch first.value {
@@ -111,7 +112,8 @@ extension MuxTab {
     private var url: URL? { pane.directory.flatMap(URL.init(string:)) }
 
     var machine: String? {
-        url?.host()?.split(separator: ".").first.map(String.init)
+        guard let name = url?.host()?.split(separator: ".").first, name != "localhost" else { return nil }
+        return String(name)
     }
 
     var directory: String? {
