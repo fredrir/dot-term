@@ -5,9 +5,12 @@ struct TabList: View {
     @State private var query = ""
     @State private var isSearching = false
     @State private var isEditingHosts = false
+    @State private var path: [MuxTab] = []
+    @State private var isOpening = false
+    @State private var openError: String?
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
                 if sessions.all.isEmpty {
                     ContentUnavailableView {
@@ -42,8 +45,41 @@ struct TabList: View {
                         }
                     }
                 }
+                if !sessions.all.isEmpty && !isSearching {
+                    ToolbarSpacer(.flexible, placement: .bottomBar)
+                    ToolbarItem(placement: .bottomBar) { newPaneMenu }
+                }
             }
             .sheet(isPresented: $isEditingHosts) { HostList() }
+            .alert(
+                openError ?? "",
+                isPresented: Binding { openError != nil } set: { if !$0 { openError = nil } }
+            ) {}
+        }
+    }
+
+    private var newPaneMenu: some View {
+        Menu {
+            ForEach(sessions.all) { session in
+                Button(session.host.name) { openPane(in: session) }
+                    .disabled(session.status != .online)
+            }
+        } label: {
+            ToolbarIcon("New pane", systemImage: "plus")
+        }
+        .menuOrder(.fixed)
+        .disabled(isOpening)
+    }
+
+    private func openPane(in session: HostSession) {
+        isOpening = true
+        Task {
+            defer { isOpening = false }
+            do {
+                path = [MuxTab(session: session, pane: try await session.openTab())]
+            } catch {
+                openError = error.message
+            }
         }
     }
 

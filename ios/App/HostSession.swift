@@ -2,6 +2,10 @@ import Foundation
 import Observation
 import UIKit
 
+private struct OpenTabError: LocalizedError {
+    let errorDescription: String?
+}
+
 /// The live connection to one host's mux.
 @MainActor
 @Observable
@@ -23,6 +27,8 @@ final class HostSession: Identifiable {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var previewTask: Task<Void, Never>?
     @ObservationIgnored private var observers: [UInt64: () -> Void] = [:]
+    @ObservationIgnored private var opening: CheckedContinuation<PaneSummary, Error>?
+    @ObservationIgnored private var openedPane: UInt64?
 
     nonisolated var id: UUID { host.id }
 
@@ -75,7 +81,23 @@ final class HostSession: Identifiable {
             if !Task.isCancelled { status = .failed(error.message) }
         }
         proxy = nil
+        finishOpening(.failure(OpenTabError(errorDescription: "Connection closed")))
         return wasOnline
+    }
+
+    func openTab() async throws -> PaneSummary {
+        let window = panes.filter { !$0.isHidden }.map(\.windowId).min()
+        return try await withCheckedThrowingContinuation { continuation in
+            finishOpening(.failure(CancellationError()))
+            opening = continuation
+            perform { try $0.openTab(windowId: window) }
+        }
+    }
+
+    private func finishOpening(_ result: Result<PaneSummary, Error>) {
+        opening?.resume(with: result)
+        opening = nil
+        openedPane = nil
     }
 
     private func handle(_ event: MuxEvent) {
@@ -90,6 +112,16 @@ final class HostSession: Identifiable {
             FittedTabs.restoreAbandoned(in: self)
             for pane in panes { try? client.refresh(paneId: pane.paneId) }
             observers.values.forEach { $0() }
+            if let openedPane {
+                let pane = panes.first { $0.paneId == openedPane }
+                finishOpening(
+                    pane.map(Result.success) ?? .failure(OpenTabError(errorDescription: "Shell exited")))
+            }
+        case .tabOpened(let pane):
+            openedPane = pane
+            try? client.listPanes()
+        case .openTabFailed(let reason):
+            finishOpening(.failure(OpenTabError(errorDescription: reason)))
         case .panesChanged:
             try? client.listPanes()
         case .paneUpdated(let pane):

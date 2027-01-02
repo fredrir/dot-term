@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Cursor, ErrorKind};
 use std::ops::Range;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -7,8 +7,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use codec::{
     CODEC_VERSION, DecodedPdu, GetCodecVersion, GetLines, GetPaneRenderChanges, InputSerial,
     ListPanes, ListPanesResponse, Pdu, Resize, SendKeyDown, SendMouseEvent, SendPaste,
-    ServeClipboard, SetClientId, WriteToPane,
+    ServeClipboard, SetClientId, SpawnV2, WriteToPane,
 };
+use config::keyassignment::SpawnTabDomain;
+use mux::DEFAULT_WORKSPACE;
 use mux::client::ClientId;
 use mux::tab::PaneNode;
 use termwiz::input::{KeyCode, KeyEvent, Modifiers as KeyModifiers};
@@ -47,6 +49,8 @@ pub enum MuxEvent {
     PanesChanged,
     PaneUpdated { pane_id: u64 },
     PaneClosed { pane_id: u64 },
+    TabOpened { pane_id: u64 },
+    OpenTabFailed { reason: String },
     Bell { pane_id: u64 },
     Clipboard { text: String },
     ClipboardQuery { pane_id: u64, primary: bool },
@@ -91,6 +95,7 @@ struct State {
     outbound: Vec<u8>,
     serial: u64,
     line_requests: HashMap<u64, LineRequest>,
+    tab_requests: HashSet<u64>,
     screens: HashMap<usize, Screen>,
 }
 
@@ -236,6 +241,12 @@ impl State {
                     pane_id: removed.pane_id as u64,
                 })
             }
+            Pdu::SpawnResponse(spawned) => {
+                self.tab_requests.remove(&serial);
+                Some(MuxEvent::TabOpened {
+                    pane_id: spawned.pane_id as u64,
+                })
+            }
             Pdu::NotifyAlert(notice) => match notice.alert {
                 Alert::Bell => Some(MuxEvent::Bell {
                     pane_id: notice.pane_id as u64,
@@ -257,6 +268,11 @@ impl State {
                 pane_id: query.pane_id as u64,
                 primary: query.selection == ClipboardSelection::PrimarySelection,
             }),
+            Pdu::ErrorResponse(error) if self.tab_requests.remove(&serial) => {
+                Some(MuxEvent::OpenTabFailed {
+                    reason: error.reason,
+                })
+            }
             Pdu::ErrorResponse(error) => {
                 if let Some(request) = self.line_requests.remove(&serial)
                     && let Some(screen) = self.screens.get_mut(&request.pane_id)
@@ -320,6 +336,20 @@ impl MuxClient {
 
     pub fn list_panes(&self) -> Result<(), MuxError> {
         self.state().send(Pdu::ListPanes(ListPanes {})).map(drop)
+    }
+
+    pub fn open_tab(&self, window_id: Option<u64>) -> Result<(), MuxError> {
+        let mut state = self.state();
+        let serial = state.send(Pdu::SpawnV2(SpawnV2 {
+            domain: SpawnTabDomain::DefaultDomain,
+            window_id: window_id.map(|id| id as usize),
+            command: None,
+            command_dir: None,
+            size: TerminalSize::default(),
+            workspace: DEFAULT_WORKSPACE.into(),
+        }))?;
+        state.tab_requests.insert(serial);
+        Ok(())
     }
 
     pub fn refresh(&self, pane_id: u64) -> Result<(), MuxError> {

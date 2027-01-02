@@ -76,8 +76,12 @@ final class Sessions {
         if pane.workspace.hasPrefix(backing) {
             return !online.contains(String(pane.workspace.dropFirst(backing.count)))
         }
-        return !pane.workspace.hasPrefix("__")
+        return !pane.isHidden
     }
+}
+
+extension PaneSummary {
+    var isHidden: Bool { workspace.hasPrefix("__") }
 }
 
 extension MuxTab {

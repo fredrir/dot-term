@@ -17,6 +17,7 @@ bindgen = ["uniffi/cli"]
 
 [dependencies]
 codec = { path = "../.build/wezterm/codec" }
+config = { path = "../.build/wezterm/config" }
 mux = { path = "../.build/wezterm/mux" }
 rangeset = { path = "../.build/wezterm/rangeset" }
 termwiz = { path = "../.build/wezterm/termwiz" }

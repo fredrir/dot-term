@@ -851,6 +851,7 @@ name = "dot-term-mobile"
 version = "0.0.0"
 dependencies = [
  "codec",
+ "config",
  "mux",
  "rangeset",
  "termwiz",

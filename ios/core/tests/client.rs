@@ -1,4 +1,4 @@
-use codec::{ErrorResponse, GetClipboard, GetCodecVersionResponse, PaneRemoved};
+use codec::{ErrorResponse, GetClipboard, GetCodecVersionResponse, PaneRemoved, SpawnResponse};
 
 use super::*;
 
@@ -96,4 +96,51 @@ fn clipboard_queries_are_offered_and_answered_as_pane_input() {
     assert_eq!(sent(&client), reply("\x1b]52;c;dGV4dA==\x1b\\"));
     client.answer_clipboard(7, true, None).unwrap();
     assert_eq!(sent(&client), reply("\x1b]52;p;\x1b\\"));
+}
+
+#[test]
+fn opened_tabs_and_failures_to_open_one_are_reported() {
+    let client = MuxClient::new("phone".into());
+    client.open_tab(Some(3)).unwrap();
+    client.open_tab(None).unwrap();
+    let windows: Vec<_> = sent(&client)
+        .into_iter()
+        .map(|pdu| match pdu {
+            Pdu::SpawnV2(spawn) => (spawn.window_id, spawn.workspace),
+            other => panic!("unexpected {other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        windows,
+        [
+            (Some(3), DEFAULT_WORKSPACE.into()),
+            (None, DEFAULT_WORKSPACE.into())
+        ]
+    );
+
+    let opened = Pdu::SpawnResponse(SpawnResponse {
+        tab_id: 5,
+        pane_id: 7,
+        window_id: 3,
+        size: TerminalSize::default(),
+    });
+    assert_eq!(
+        client.receive(frame(opened, 1)).unwrap(),
+        [MuxEvent::TabOpened { pane_id: 7 }]
+    );
+
+    let error = || {
+        Pdu::ErrorResponse(ErrorResponse {
+            reason: "no shell".into(),
+        })
+    };
+    let reason = || "no shell".into();
+    assert_eq!(
+        client.receive(frame(error(), 2)).unwrap(),
+        [MuxEvent::OpenTabFailed { reason: reason() }]
+    );
+    assert_eq!(
+        client.receive(frame(error(), 2)).unwrap(),
+        [MuxEvent::Failed { reason: reason() }]
+    );
 }
