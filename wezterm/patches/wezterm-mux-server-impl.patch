@@ -23,10 +23,10 @@ index bc0b6968a101ab827af15c23ba076d694fe864c6..667c54f2574d4e4a39dd8d8b8ad6639c
  pub mod pki;
  pub mod sessionhandler;
 diff --git a/wezterm-mux-server-impl/src/sessionhandler.rs b/wezterm-mux-server-impl/src/sessionhandler.rs
-index 5dc535f86152d991641661ca9a5dc568755885e4..f89be3637d1ff4a289a661a5ae16e3566a254486 100644
+index 5dc535f86152d991641661ca9a5dc568755885e4..6030bdd183e19d983d98adb2cb6057dc864ab0d5 100644
 --- a/wezterm-mux-server-impl/src/sessionhandler.rs
 +++ b/wezterm-mux-server-impl/src/sessionhandler.rs
-@@ -44,6 +44,8 @@ pub(crate) struct PerPane {
+@@ -44,11 +44,30 @@ pub(crate) struct PerPane {
      mouse_grabbed: bool,
      alt_screen_active: bool,
      sent_initial_palette: bool,
@@ -35,7 +35,87 @@ index 5dc535f86152d991641661ca9a5dc568755885e4..f89be3637d1ff4a289a661a5ae16e356
      seqno: SequenceNo,
      config_generation: usize,
      pub(crate) notifications: Vec<Alert>,
-@@ -179,6 +181,15 @@ fn maybe_push_pane_changes(
+ }
+ 
++fn viewport_dirty_ranges(
++    dirty: &rangeset::RangeSet<StableRowIndex>,
++    dims: RenderableDimensions,
++) -> Vec<std::ops::Range<StableRowIndex>> {
++    let viewport_start = dims.physical_top;
++    let viewport_end = dims.physical_top + dims.viewport_rows as StableRowIndex;
++    let mut ranges = Vec::new();
++    for range in dirty.iter() {
++        let start = range.start.max(viewport_start);
++        let end = range.end.min(viewport_end);
++        if start < end {
++            ranges.push(start..end);
++        }
++    }
++    ranges
++}
++
+ impl PerPane {
+     fn compute_changes(
+         &mut self,
+@@ -100,32 +119,36 @@ impl PerPane {
+             return None;
+         }
+ 
+-        // Figure out what we're going to send as dirty lines vs bonus lines
+-        let viewport_range =
+-            dims.physical_top..dims.physical_top + dims.viewport_rows as StableRowIndex;
++        // Figure out what we're going to send as dirty lines vs bonus lines.
++        // Only fetch dirty sub-ranges inside the viewport rather than cloning every row.
++        let viewport_dirty = viewport_dirty_ranges(&all_dirty_lines, dims);
+ 
+-        let (first_line, lines) = pane.get_lines(viewport_range);
+-        let mut bonus_lines = lines
+-            .into_iter()
+-            .enumerate()
+-            .filter_map(|(idx, mut line)| {
++        let mut bonus_lines = Vec::new();
++        let mut sent_cursor_row = false;
++        for range in viewport_dirty {
++            let (first_line, lines) = pane.get_lines(range);
++            for (idx, mut line) in lines.into_iter().enumerate() {
+                 let stable_row = first_line + idx as StableRowIndex;
+-                if all_dirty_lines.contains(stable_row) {
+-                    all_dirty_lines.remove(stable_row);
+-                    line.compress_for_scrollback();
+-                    Some((stable_row, line))
+-                } else {
+-                    None
++                all_dirty_lines.remove(stable_row);
++                if stable_row == cursor_position.y {
++                    sent_cursor_row = true;
+                 }
+-            })
+-            .collect::<Vec<_>>();
++                line.compress_for_scrollback();
++                bonus_lines.push((stable_row, line));
++            }
++        }
+ 
+-        // Always send the cursor's row, as that tends to the busiest and we don't
++        // Always send the cursor's row, as that tends to be the busiest and we don't
+         // have a sequencing concept for our idea of the remote state.
+-        let (cursor_line_idx, mut lines) = pane.get_lines(cursor_position.y..cursor_position.y + 1);
+-        let mut cursor_line = lines.remove(0);
+-        cursor_line.compress_for_scrollback();
+-        bonus_lines.push((cursor_line_idx, cursor_line));
++        if !sent_cursor_row {
++            let (cursor_line_idx, mut lines) =
++                pane.get_lines(cursor_position.y..cursor_position.y + 1);
++            if let Some(mut cursor_line) = lines.pop() {
++                all_dirty_lines.remove(cursor_line_idx);
++                cursor_line.compress_for_scrollback();
++                bonus_lines.push((cursor_line_idx, cursor_line));
++            }
++        }
+ 
+         self.cursor_position = cursor_position;
+         self.title = title.clone();
+@@ -179,6 +202,15 @@ fn maybe_push_pane_changes(
          per_pane.notifications.push(Alert::PaletteChanged);
          per_pane.sent_initial_palette = true;
      }
@@ -51,7 +131,7 @@ index 5dc535f86152d991641661ca9a5dc568755885e4..f89be3637d1ff4a289a661a5ae16e356
      for alert in per_pane.notifications.drain(..) {
          match alert {
              Alert::PaletteChanged => {
-@@ -246,6 +257,16 @@ impl SessionHandler {
+@@ -246,6 +278,16 @@ impl SessionHandler {
              let pane = mux
                  .get_pane(pane_id)
                  .ok_or_else(|| anyhow!("no such pane {}", pane_id))?;
@@ -68,7 +148,7 @@ index 5dc535f86152d991641661ca9a5dc568755885e4..f89be3637d1ff4a289a661a5ae16e356
              maybe_push_pane_changes(&pane, sender, per_pane)?;
              Ok::<(), anyhow::Error>(())
          })
-@@ -284,6 +305,17 @@ impl SessionHandler {
+@@ -284,6 +326,17 @@ impl SessionHandler {
  
          match decoded.pdu {
              Pdu::Ping(Ping {}) => send_response(Ok(Pdu::Pong(Pong {}))),
@@ -86,7 +166,7 @@ index 5dc535f86152d991641661ca9a5dc568755885e4..f89be3637d1ff4a289a661a5ae16e356
              Pdu::SetWindowWorkspace(SetWindowWorkspace {
                  window_id,
                  workspace,
-@@ -718,7 +750,8 @@ impl SessionHandler {
+@@ -718,7 +771,8 @@ impl SessionHandler {
                  .detach();
              }
  
@@ -96,7 +176,7 @@ index 5dc535f86152d991641661ca9a5dc568755885e4..f89be3637d1ff4a289a661a5ae16e356
                  let client_id = self.client_id.clone();
                  spawn_into_main_thread(async move {
                      schedule_domain_spawn_v2(spawn, send_response, client_id);
-@@ -1006,6 +1039,13 @@ impl SessionHandler {
+@@ -1006,6 +1060,13 @@ impl SessionHandler {
              | Pdu::UnitResponse { .. }
              | Pdu::LivenessResponse { .. }
              | Pdu::GetPaneDirectionResponse { .. }
@@ -110,7 +190,7 @@ index 5dc535f86152d991641661ca9a5dc568755885e4..f89be3637d1ff4a289a661a5ae16e356
              | Pdu::SearchScrollbackResponse { .. }
              | Pdu::GetLinesResponse { .. }
              | Pdu::GetCodecVersionResponse { .. }
-@@ -1134,3 +1174,7 @@ async fn move_pane(
+@@ -1134,3 +1195,7 @@ async fn move_pane(
          window_id,
      }))
  }

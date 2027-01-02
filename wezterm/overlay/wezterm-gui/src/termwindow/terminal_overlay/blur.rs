@@ -3,7 +3,6 @@ use super::*;
 use crate::renderstate::RenderContext;
 use crate::termwindow::webgpu::WebGpuState;
 use std::cell::{Cell, RefMut};
-use wgpu::util::DeviceExt;
 use window::glium::{self, Surface};
 
 #[derive(Clone, Copy)]
@@ -80,25 +79,27 @@ impl<'a> Backdrop<'a> {
         Ok(GlTarget::Frame(frame))
     }
 
-    /// Where a layer at `zindex` draws; the blur fills `view` when the first layer above begins.
-    pub(crate) fn view<'v>(
-        &'v self,
-        zindex: i8,
+    pub(crate) fn has_blur(&self) -> bool {
+        self.blur.is_some()
+    }
+
+    pub(crate) fn blur_zindex(&self) -> i8 {
+        ZINDEX
+    }
+
+    pub(crate) fn webgpu_scene(&self) -> Option<&wgpu::TextureView> {
+        self.blur.as_ref().map(|(_, blur)| blur.webgpu_scene())
+    }
+
+    pub(crate) fn composite_webgpu(
+        &self,
         gpu: &WebGpuState,
         encoder: &mut wgpu::CommandEncoder,
-        view: &'v wgpu::TextureView,
-        cleared: &mut bool,
-    ) -> &'v wgpu::TextureView {
-        let composited = self.composited.get();
-        let below = self.below(zindex);
-        match &self.blur {
-            Some((_, blur)) if below => blur.webgpu_scene(),
-            Some((params, blur)) if !composited => {
-                blur.draw_webgpu(gpu, encoder, view, *params);
-                *cleared = true;
-                view
-            }
-            _ => view,
+        output: &wgpu::TextureView,
+    ) {
+        if let Some((params, blur)) = &self.blur {
+            blur.draw_webgpu(gpu, encoder, output, *params);
+            self.composited.set(true);
         }
     }
 }
@@ -296,7 +297,7 @@ impl BackdropBlur {
         let Backend::WebGpu(blur) = &self.backend else {
             unreachable!()
         };
-        blur.draw(&gpu.device, encoder, output, params);
+        blur.draw(&gpu.queue, encoder, output, params);
     }
 }
 
@@ -305,7 +306,8 @@ struct WebGpuBlur {
     scene: wgpu::TextureView,
     scratch: wgpu::TextureView,
     pipeline: wgpu::RenderPipeline,
-    sampler: wgpu::Sampler,
+    pass_uniforms: [wgpu::Buffer; 2],
+    pass_groups: [wgpu::BindGroup; 2],
 }
 
 impl WebGpuBlur {
@@ -358,36 +360,78 @@ impl WebGpuBlur {
             cache: None,
         });
         let scene_texture = texture("Quick terminal backdrop");
-        Self {
-            scene: scene_texture.create_view(&Default::default()),
-            scene_texture,
-            scratch: texture("Quick terminal horizontal blur").create_view(&Default::default()),
-            pipeline,
-            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
+        let scene = scene_texture.create_view(&Default::default());
+        let scratch = texture("Quick terminal horizontal blur").create_view(&Default::default());
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("Quick terminal blur"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        let layout = pipeline.get_bind_group_layout(0);
+        let make_uniform = || {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Quick terminal blur parameters"),
+                size: (12 * std::mem::size_of::<f32>()) as wgpu::BufferAddress,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        };
+        let pass_uniforms = [make_uniform(), make_uniform()];
+        let make_group = |source: &wgpu::TextureView, uniform: &wgpu::Buffer| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("Quick terminal blur"),
-                mag_filter: wgpu::FilterMode::Linear,
-                min_filter: wgpu::FilterMode::Linear,
-                ..Default::default()
-            }),
+                layout: &layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(source),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: uniform.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(&scene),
+                    },
+                ],
+            })
+        };
+        let pass_groups = [
+            make_group(&scene, &pass_uniforms[0]),
+            make_group(&scratch, &pass_uniforms[1]),
+        ];
+        Self {
+            scene_texture,
+            scene,
+            scratch,
+            pipeline,
+            pass_uniforms,
+            pass_groups,
         }
     }
 
     fn draw(
         &self,
-        device: &wgpu::Device,
+        queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         output: &wgpu::TextureView,
         params: BlurParams,
     ) {
         let Self {
-            scene,
             scratch,
             pipeline,
-            sampler,
+            pass_uniforms,
+            pass_groups,
             ..
         } = self;
         let bounds = params.bounds;
-        for final_pass in [false, true] {
+        for (pass_idx, final_pass) in [(0, false), (1, true)] {
             let direction = if final_pass {
                 [0., params.radius / 8. / self.scene_texture.height() as f32]
             } else {
@@ -407,37 +451,7 @@ impl WebGpuBlur {
                 0.,
                 0.,
             ];
-            let uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("Quick terminal blur parameters"),
-                contents: bytemuck::cast_slice(&data),
-                usage: wgpu::BufferUsages::UNIFORM,
-            });
-            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("Quick terminal blur"),
-                layout: &pipeline.get_bind_group_layout(0),
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(if final_pass {
-                            scratch
-                        } else {
-                            scene
-                        }),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::Sampler(sampler),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: uniform.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: wgpu::BindingResource::TextureView(scene),
-                    },
-                ],
-            });
+            queue.write_buffer(&pass_uniforms[pass_idx], 0, bytemuck::cast_slice(&data));
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Quick terminal blur"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -453,7 +467,7 @@ impl WebGpuBlur {
                 timestamp_writes: None,
             });
             pass.set_pipeline(pipeline);
-            pass.set_bind_group(0, &group, &[]);
+            pass.set_bind_group(0, &pass_groups[pass_idx], &[]);
             pass.draw(0..3, 0..1);
         }
     }

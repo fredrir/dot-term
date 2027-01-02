@@ -62,7 +62,7 @@ fn backdrop_blur_softens_content_only_inside_the_rounded_frame() {
             });
             let mut encoder = device.create_command_encoder(&Default::default());
             blur.draw(
-                &device,
+                &queue,
                 &mut encoder,
                 &output.create_view(&Default::default()),
                 BlurParams {
