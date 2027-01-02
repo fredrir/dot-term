@@ -58,7 +58,7 @@ pub enum Commands {
         #[arg(last = true)]
         args: Vec<String>,
     },
-    /// Run the same project checks as CI; extra pytest arguments follow --.
+    /// Run project checks; extra pytest arguments follow --.
     Check {
         #[arg(last = true)]
         args: Vec<String>,
