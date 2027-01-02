@@ -1,4 +1,3 @@
-
 import concurrent.futures
 import json
 import os
@@ -498,21 +497,22 @@ def test_adoption_skips_panes_the_server_only_relays(mux_pair, wezterm_binaries,
 
 
 @pytest.mark.parametrize("domain", ["local", "peer", "proxied"])
-def test_clipboard_query_without_a_reader_is_refused_at_once(mux_pair, domain):
+def test_clipboard_query_without_a_reader_is_refused_at_once(mux_pair, wezterm_binaries, domain):
     local, _ = mux_pair
     source = int(local.cli("spawn", "--new-window"))
-    query = (
-        r"stty raw -echo min 0 time 50 && printf '\033]52;c;?\033\\'"
-        r" && reply=$(dd bs=64 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')"
-        r' && stty sane && echo "reply=$reply" && exec sleep 60'
-    )
+    # An unanswered query would leave the program waiting for its own timeout.
+    paste = f'"{wezterm_binaries["dot-term"]}" paste; echo "status=$?"; exec sleep 60'
     asking = int(
         local.cli(
-            "spawn", "--pane-id", source, "--domain-name", domain, "--", "/bin/sh", "-c", query
+            "spawn", "--pane-id", source, "--domain-name", domain, "--", "/bin/sh", "-c", paste
         )
     )
-    refused = "reply=" + b"\x1b]52;c;\x1b\\".hex()
-    wait_for(lambda: refused in local.cli("get-text", "--pane-id", asking))
+
+    def refused():
+        text = local.cli("get-text", "--pane-id", asking)
+        return "nothing to paste" in text and "status=1" in text
+
+    wait_for(refused)
 
 
 @pytest.mark.parametrize("lines", [3000, 3539])

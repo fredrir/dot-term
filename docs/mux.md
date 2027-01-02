@@ -32,4 +32,5 @@
 | Reader | The GUI or iOS app typed at last; only dot-term clients are asked |
 | Allowed | The pane being typed into, in the focused window; any other query gets an empty reply at once |
 | Relays | `GetClipboard` is pushed hop by hop; the reply returns as pane input |
+| Scripts | `dot-term copy` takes standard input, `dot-term paste` prints; both go through the terminal, so they need one |
 | Neovim | `vim.g.clipboard = "osc52"` |

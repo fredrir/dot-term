@@ -1,3 +1,20 @@
+diff --git a/wezterm/src/asciicast.rs b/wezterm/src/asciicast.rs
+index 7636da6851807044b8688603d00304f95f4df257..2332b120bb243f4f9acf7332d34155ab56706436 100644
+--- a/wezterm/src/asciicast.rs
++++ b/wezterm/src/asciicast.rs
+@@ -15,10 +15,10 @@ use std::time::{Duration, Instant};
+ use termwiz::escape::parser::Parser as TWParser;
+ use termwiz::escape::Action;
+ #[cfg(unix)]
+-use unix::UnixTty as Tty;
++pub(crate) use unix::UnixTty as Tty;
+ use wezterm_term::color::ColorPalette;
+ #[cfg(windows)]
+-use win::WinTty as Tty;
++pub(crate) use win::WinTty as Tty;
+ 
+ /// See <https://github.com/asciinema/asciinema/blob/develop/doc/asciicast-v2.md>
+ /// for file format specification
 diff --git a/wezterm/src/cli/list.rs b/wezterm/src/cli/list.rs
 index 35ab4fc2181dff39f260b09daae9ff5e20df9324..be4087e6c84dca831f5f88929692591db9bd8988 100644
 --- a/wezterm/src/cli/list.rs
@@ -79,10 +96,16 @@ index b9325957b1ec065f091bf0c4a860c7b5a8fce272..f34f4c2656c7fd0ba3ea601615578bf2
          CliSubCommand::GetText(cmd) => cmd.run(client).await,
          CliSubCommand::SpawnCommand(cmd) => cmd.run(client, &crate::init_config(opts)?).await,
 diff --git a/wezterm/src/main.rs b/wezterm/src/main.rs
-index 0661d803d66854c6393ee1f4cf56b862926a6961..6b875b6e70e3385356aadfb4ec798d06e279f214 100644
+index 0661d803d66854c6393ee1f4cf56b862926a6961..a384d5b5f82a5be6a6dc8cc8f7c32cd172b99e39 100644
 --- a/wezterm/src/main.rs
 +++ b/wezterm/src/main.rs
-@@ -23,6 +23,7 @@ mod cli;
+@@ -18,11 +18,13 @@ use wezterm_gui_subcommands::*;
+ 
+ mod asciicast;
+ mod cli;
++mod clipboard;
+ 
+ //    let message = "; ❤ 😍🤢\n\x1b[91;mw00t\n\x1b[37;104;m bleet\x1b[0;m.";
  
  #[derive(Debug, Parser)]
  #[command(
@@ -90,7 +113,32 @@ index 0661d803d66854c6393ee1f4cf56b862926a6961..6b875b6e70e3385356aadfb4ec798d06
      about = "Wez's Terminal Emulator\nhttp://github.com/wezterm/wezterm",
      version = wezterm_version()
  )]
-@@ -772,9 +773,9 @@ fn delegate_to_gui(saver: UmaskSaver) -> anyhow::Result<()> {
+@@ -129,6 +131,15 @@ enum SubCommand {
+     )]
+     SetCwd(SetCwdCommand),
+ 
++    #[command(
++        name = "copy",
++        about = "Copy standard input to the clipboard, through the terminal"
++    )]
++    Copy(clipboard::CopyCommand),
++
++    #[command(name = "paste", about = "Print the clipboard, through the terminal")]
++    Paste(clipboard::PasteCommand),
++
+     #[command(name = "record", about = "Record a terminal session as an asciicast")]
+     Record(asciicast::RecordCommand),
+ 
+@@ -752,6 +763,8 @@ fn run() -> anyhow::Result<()> {
+         | SubCommand::Connect(_) => delegate_to_gui(saver),
+         SubCommand::ImageCat(cmd) => cmd.run(),
+         SubCommand::SetCwd(cmd) => cmd.run(),
++        SubCommand::Copy(cmd) => cmd.run(),
++        SubCommand::Paste(cmd) => cmd.run(),
+         SubCommand::Cli(cli) => cli::run_cli(&opts, cli),
+         SubCommand::Record(cmd) => cmd.run(init_config(&opts)?),
+         SubCommand::Replay(cmd) => cmd.run(),
+@@ -772,9 +785,9 @@ fn delegate_to_gui(saver: UmaskSaver) -> anyhow::Result<()> {
      drop(saver);
  
      let exe_name = if cfg!(windows) {
