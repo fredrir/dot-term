@@ -220,14 +220,12 @@ fn test_renderable(overlay_lag_indicator: bool) -> super::RenderableState {
 }
 
 #[test]
-fn line_cache_capacity_bounds_large_scrollback_and_respects_small_configs() {
-    assert_eq!(
-        super::line_cache_capacity(30_000, 60).get(),
-        super::MAX_CLIENT_CACHED_LINES
-    );
+fn line_cache_capacity_honors_scrollback_and_viewport_minimum() {
+    assert_eq!(super::line_cache_capacity(30_000, 60).get(), 30_000);
+    assert_eq!(super::line_cache_capacity(3_500, 60).get(), 3_500);
     assert_eq!(super::line_cache_capacity(500, 60).get(), 500);
     assert_eq!(super::line_cache_capacity(50, 24).get(), 128);
-    assert_eq!(super::line_cache_capacity(30_000, 700).get(), 1400);
+    assert_eq!(super::line_cache_capacity(1_000, 700).get(), 1_400);
 }
 
 #[test]
@@ -432,4 +430,217 @@ fn apply_hyperlinks_scans_unscanned_lines_in_place_without_disturbing_scanned_li
         inner.lines.peek(&2).is_none(),
         "apply_hyperlinks must not synthesize or fetch missing rows"
     );
+}
+
+fn attach_cached_shape_hash(
+    state: &super::RenderableState,
+) -> std::sync::Arc<(SequenceNo, [u8; 16])> {
+    state
+        .inner
+        .borrow_mut()
+        .put_line(0, line("prompt", 1), &config::configuration(), None);
+    let taken = state.take_lines_for_mut(0..1);
+    let l = &taken.lines[0];
+    let cached = std::sync::Arc::new((l.current_seqno(), l.compute_shape_hash()));
+    l.set_appdata(cached.clone());
+    state.restore_lines_after_mut(taken);
+    cached
+}
+
+#[test]
+fn lag_indicator_clears_appdata_on_overlaid_copy_without_disturbing_cache() {
+    let state = test_renderable(true);
+    let cached = attach_cached_shape_hash(&state);
+    {
+        let mut inner = state.inner.borrow_mut();
+        inner.last_recv_time = Instant::now() - Duration::from_secs(10);
+        inner.last_send_time = Instant::now();
+    }
+
+    let taken = state.take_lines_for_mut(0..1);
+    assert_ne!(taken.lines[0].compute_shape_hash(), cached.1);
+    assert!(
+        taken.lines[0].get_appdata().is_none(),
+        "lag overlay must invalidate cached shape hash on returned line"
+    );
+    state.restore_lines_after_mut(taken);
+
+    // Same for get_lines path.
+    let (_, fetched) = state.get_lines(0..1);
+    assert!(fetched[0].get_appdata().is_none());
+
+    // Once connection recovers, the underlying cached line still retains its appdata.
+    state.inner.borrow_mut().last_recv_time = Instant::now();
+    let recovered = state.take_lines_for_mut(0..1);
+    assert_eq!(recovered.lines[0].as_str(), "prompt");
+    assert!(recovered.lines[0].get_appdata().is_some());
+    state.restore_lines_after_mut(recovered);
+}
+
+#[test]
+fn local_echo_and_paste_predictions_clear_appdata() {
+    let state = test_renderable(false);
+    let cached = attach_cached_shape_hash(&state);
+    {
+        let mut inner = state.inner.borrow_mut();
+        std::sync::Arc::get_mut(&mut inner.client)
+            .unwrap()
+            .local_echo_threshold_ms = Some(100);
+        inner.last_input_rtt = 150;
+        inner.predict_from_key_event(super::KeyCode::Char('X'), super::KeyModifiers::NONE);
+    }
+    let taken = state.take_lines_for_mut(0..1);
+    assert_ne!(taken.lines[0].compute_shape_hash(), cached.1);
+    assert!(
+        taken.lines[0].get_appdata().is_none(),
+        "predictive char echo must clear stale appdata"
+    );
+    // Re-attach appdata and test Backspace, Delete, and paste prediction.
+    let next_cached = std::sync::Arc::new((
+        taken.lines[0].current_seqno(),
+        taken.lines[0].compute_shape_hash(),
+    ));
+    taken.lines[0].set_appdata(next_cached.clone());
+    state.restore_lines_after_mut(taken);
+
+    state
+        .inner
+        .borrow_mut()
+        .predict_from_key_event(super::KeyCode::Backspace, super::KeyModifiers::NONE);
+    let taken = state.take_lines_for_mut(0..1);
+    assert!(
+        taken.lines[0].get_appdata().is_none(),
+        "predictive backspace must clear stale appdata"
+    );
+    let paste_cached = std::sync::Arc::new((
+        taken.lines[0].current_seqno(),
+        taken.lines[0].compute_shape_hash(),
+    ));
+    taken.lines[0].set_appdata(paste_cached.clone());
+    state.restore_lines_after_mut(taken);
+
+    state.inner.borrow_mut().predict_from_paste("abc");
+    let taken = state.take_lines_for_mut(0..1);
+    assert!(
+        taken.lines[0].get_appdata().is_none(),
+        "predictive paste must clear stale appdata"
+    );
+    state.restore_lines_after_mut(taken);
+}
+
+#[test]
+fn taller_viewport_after_resize_grows_cache_capacity() {
+    use mux::pane::Pane;
+    use wezterm_term::TerminalSize;
+
+    promise::spawn::set_schedulers(Box::new(drop), Box::new(drop));
+    let pane = super::ClientPane::new(
+        &test_client_inner(false),
+        1,
+        1,
+        TerminalSize {
+            rows: 24,
+            cols: 80,
+            ..Default::default()
+        },
+        "test",
+    );
+    let before = pane.renderable.lock().inner.borrow().lines.cap().get();
+    let rows = before + 1;
+    pane.resize(TerminalSize {
+        rows,
+        cols: 80,
+        ..Default::default()
+    })
+    .unwrap();
+    let state = pane.renderable.lock();
+    assert!(state.inner.borrow().lines.cap().get() >= rows * 2);
+    let config = config::configuration();
+    for r in 0..(rows as isize) {
+        state
+            .inner
+            .borrow_mut()
+            .put_line(r, line("content", 1), &config, None);
+    }
+    let taken = state.take_lines_for_mut(0..(rows as isize));
+    let present = taken
+        .lines
+        .iter()
+        .filter(|l| l.as_str() == "content")
+        .count();
+    assert_eq!(present, rows);
+    state.restore_lines_after_mut(taken);
+}
+
+#[test]
+fn idle_evicted_rows_are_not_reported_dirty_until_invalidated() {
+    promise::spawn::set_schedulers(Box::new(drop), Box::new(drop));
+    let state = test_renderable(false);
+    let config = config::configuration();
+    {
+        let mut inner = state.inner.borrow_mut();
+        // Force LRU evictions with a small capacity.
+        inner.lines = lru::LruCache::new(std::num::NonZeroUsize::new(64).unwrap());
+        inner.dimensions.physical_top = 176;
+        inner.dimensions.scrollback_rows = 200;
+        for r in 0..200 {
+            inner.put_line(r, line("content", 1), &config, None);
+        }
+        assert!(inner.lines.peek(&0).is_none());
+        assert!(inner.lines.peek(&199).is_some());
+    }
+    let seq = state.get_current_seqno();
+    assert!(
+        state.get_changed_since(0..200, seq).is_empty(),
+        "clean evicted rows must not be reported dirty at current seqno"
+    );
+    // An older seqno still reports evicted rows as dirty.
+    assert!(!state.get_changed_since(0..200, 0).is_empty());
+
+    // A remote dirty notification for an evicted row outside the viewport marks it dirty again.
+    {
+        let mut inner = state.inner.borrow_mut();
+        inner.evicted_rows.remove(10);
+    }
+    let dirty = state.get_changed_since(0..200, seq);
+    assert!(dirty.contains(10));
+    assert_eq!(dirty.len(), 1);
+
+    // make_all_stale clears evicted cleanliness tracking too.
+    state.inner.borrow_mut().make_all_stale();
+    assert!(!state.get_changed_since(0..200, seq).is_empty());
+}
+
+#[test]
+fn reentrant_read_preserves_leased_row_while_allowing_server_updates() {
+    promise::spawn::set_schedulers(Box::new(drop), Box::new(drop));
+    let state = test_renderable(false);
+    let _cached = attach_cached_shape_hash(&state);
+
+    // Case 1: nested get_lines while row 0 is leased must not discard cached row 0.
+    let taken = state.take_lines_for_mut(0..1);
+    let _ = state.get_lines(0..1);
+    assert!(
+        matches!(
+            state.inner.borrow().lines.peek(&0),
+            Some(LineEntry::Leased { .. })
+        ),
+        "nested get_lines must keep leased marker intact instead of installing Fetching"
+    );
+    state.restore_lines_after_mut(taken);
+
+    let after = state.take_lines_for_mut(0..1);
+    assert_eq!(after.lines[0].as_str(), "prompt");
+    assert!(after.lines[0].get_appdata().is_some());
+
+    // Case 2: a genuine server push arriving while row 0 is leased must win over restoration.
+    state
+        .inner
+        .borrow_mut()
+        .put_line(0, line("server update", 10), &config::configuration(), None);
+    state.restore_lines_after_mut(after);
+
+    let latest = state.take_lines_for_mut(0..1);
+    assert_eq!(latest.lines[0].as_str(), "server update");
+    state.restore_lines_after_mut(latest);
 }

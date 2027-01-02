@@ -1,7 +1,7 @@
 //! A PTY surface owned by the existing GUI window, outside its tab projection.
 use super::ui_host::{Bounds, Message, QuickTerminalConfig, TerminalBorder, TerminalProgram};
 use super::{TermWindow, TermWindowNotif};
-use crate::quad::{HeapQuadAllocator, TripleLayerQuadAllocator};
+use crate::quad::{ClippedQuadAllocator, TripleLayerQuadAllocator};
 use anyhow::Context;
 use config::keyassignment::{PaneDirection, SpawnCommand, SpawnTabDomain};
 use config::{

@@ -540,19 +540,20 @@ index 7bf7e1c80b8ab212f2080cfb26a0ae0917951f5e..d1e8db384d38c4c0d96475ee76f78a8b
                      }
                  }
 diff --git a/wezterm-gui/src/quad.rs b/wezterm-gui/src/quad.rs
-index d51f897810923b53d385e72a38ed62eeb5a6179b..c72a97d26024be6099833df7aa0f323402e3d340 100644
+index d51f897810923b53d385e72a38ed62eeb5a6179b..8321d9e8852e29ab4a7b27776c43460deb34d115 100644
 --- a/wezterm-gui/src/quad.rs
 +++ b/wezterm-gui/src/quad.rs
-@@ -7,6 +7,8 @@ use ::window::bitmaps::TextureRect;
+@@ -7,6 +7,9 @@ use ::window::bitmaps::TextureRect;
  use ::window::color::LinearRgba;
  use config::HsbTransform;
  
 +mod transform;
++pub use transform::ClippedQuadAllocator;
 +
  /// Each cell is composed of two triangles built from 4 vertices.
  /// The buffer is organized row by row.
  pub const VERTICES_PER_CELL: usize = 4;
-@@ -217,12 +219,9 @@ pub trait TripleLayerQuadAllocatorTrait {
+@@ -217,12 +220,9 @@ pub trait TripleLayerQuadAllocatorTrait {
      fn extend_with(&mut self, layer_num: usize, vertices: &[Vertex]);
  }
  
@@ -568,7 +569,7 @@ index d51f897810923b53d385e72a38ed62eeb5a6179b..c72a97d26024be6099833df7aa0f3234
  pub struct BoxedQuad {
      position: (f32, f32, f32, f32),
      fg_color: [f32; 4],
-@@ -310,9 +309,9 @@ impl BoxedQuad {
+@@ -310,9 +310,9 @@ impl BoxedQuad {
  
  #[derive(Default)]
  pub struct HeapQuadAllocator {
@@ -581,7 +582,7 @@ index d51f897810923b53d385e72a38ed62eeb5a6179b..c72a97d26024be6099833df7aa0f3234
  }
  
  impl std::fmt::Debug for HeapQuadAllocator {
-@@ -322,11 +321,27 @@ impl std::fmt::Debug for HeapQuadAllocator {
+@@ -322,11 +322,30 @@ impl std::fmt::Debug for HeapQuadAllocator {
  }
  
  impl HeapQuadAllocator {
@@ -609,10 +610,13 @@ index d51f897810923b53d385e72a38ed62eeb5a6179b..c72a97d26024be6099833df7aa0f3234
 +                        dest.extend_with(layer_num, &quad.to_vertices());
 +                    }
 +                }
++            }
++            TripleLayerQuadAllocator::Clipped(dest) => {
++                dest.apply_heap(self);
              }
          }
          metrics::histogram!("quad_buffer_apply").record(start.elapsed());
-@@ -343,7 +358,7 @@ impl TripleLayerQuadAllocatorTrait for HeapQuadAllocator {
+@@ -343,7 +362,7 @@ impl TripleLayerQuadAllocatorTrait for HeapQuadAllocator {
              _ => unreachable!(),
          };
  
@@ -621,7 +625,7 @@ index d51f897810923b53d385e72a38ed62eeb5a6179b..c72a97d26024be6099833df7aa0f3234
  
          let quad = quads.last_mut().unwrap();
          Ok(QuadImpl::Boxed(quad))
-@@ -368,9 +383,8 @@ impl TripleLayerQuadAllocatorTrait for HeapQuadAllocator {
+@@ -368,15 +387,15 @@ impl TripleLayerQuadAllocatorTrait for HeapQuadAllocator {
          let src_quads: &[[Vertex; VERTICES_PER_CELL]] =
              unsafe { std::slice::from_raw_parts(vertices.as_ptr().cast(), vertices.len() / 4) };
  
@@ -633,8 +637,31 @@ index d51f897810923b53d385e72a38ed62eeb5a6179b..c72a97d26024be6099833df7aa0f3234
      }
  }
  
+ pub enum TripleLayerQuadAllocator<'a> {
+     Gpu(BorrowedLayers),
+     Heap(&'a mut HeapQuadAllocator),
++    Clipped(ClippedQuadAllocator<'a>),
+ }
+ 
+ impl<'a> TripleLayerQuadAllocatorTrait for TripleLayerQuadAllocator<'a> {
+@@ -384,6 +403,7 @@ impl<'a> TripleLayerQuadAllocatorTrait for TripleLayerQuadAllocator<'a> {
+         match self {
+             Self::Gpu(b) => b.allocate(layer_num),
+             Self::Heap(h) => h.allocate(layer_num),
++            Self::Clipped(c) => c.allocate(layer_num),
+         }
+     }
+ 
+@@ -391,6 +411,7 @@ impl<'a> TripleLayerQuadAllocatorTrait for TripleLayerQuadAllocator<'a> {
+         match self {
+             Self::Gpu(b) => b.extend_with(layer_num, vertices),
+             Self::Heap(h) => h.extend_with(layer_num, vertices),
++            Self::Clipped(c) => c.extend_with(layer_num, vertices),
+         }
+     }
+ }
 diff --git a/wezterm-gui/src/renderstate.rs b/wezterm-gui/src/renderstate.rs
-index 219d707f81b6616960f084baef44e7aab77e611b..b5078c580d03ef1cd89e2875b45e657a03c4a501 100644
+index 219d707f81b6616960f084baef44e7aab77e611b..d0cea1a9437f84b544807c6a6ab8f5f07aa72f6a 100644
 --- a/wezterm-gui/src/renderstate.rs
 +++ b/wezterm-gui/src/renderstate.rs
 @@ -11,11 +11,10 @@ use ::window::glium::{
@@ -694,7 +721,7 @@ index 219d707f81b6616960f084baef44e7aab77e611b..b5078c580d03ef1cd89e2875b45e657a
      pub fn allocate_texture_atlas(&self, size: usize) -> anyhow::Result<Rc<dyn Texture2d>> {
          match self {
              Self::Glium(context) => {
-@@ -121,216 +83,143 @@ impl RenderContext {
+@@ -121,216 +83,171 @@ impl RenderContext {
      }
  }
  
@@ -898,6 +925,8 @@ index 219d707f81b6616960f084baef44e7aab77e611b..b5078c580d03ef1cd89e2875b45e657a
 -pub struct WebGpuIndexBuffer {
 -    buf: wgpu::Buffer,
 +const WEBGPU_IDLE_SHRINK_FRAMES: u32 = 60;
++const WEBGPU_ACTIVE_SHRINK_FRAMES: u32 = 120;
++const WEBGPU_ACTIVE_SHRINK_THRESHOLD_VERTS: usize = 1024;
 +
 +pub struct GliumTripleVertexBuffer {
 +    pub index: RefCell<usize>,
@@ -915,6 +944,7 @@ index 219d707f81b6616960f084baef44e7aab77e611b..b5078c580d03ef1cd89e2875b45e657a
 +pub struct WebGpuQuadStaging {
 +    vertices: RefCell<Vec<Vertex>>,
 +    idle_frames: Cell<u32>,
++    low_usage_frames: Cell<u32>,
  }
  
 -impl WebGpuIndexBuffer {
@@ -931,10 +961,11 @@ index 219d707f81b6616960f084baef44e7aab77e611b..b5078c580d03ef1cd89e2875b45e657a
 -                }),
 +            vertices: RefCell::new(Vec::new()),
 +            idle_frames: Cell::new(0),
++            low_usage_frames: Cell::new(0),
          }
      }
 -}
--
+ 
 -/// This is a self-referential struct, but since those are not possible
 -/// to create safely in unstable rust, we transmute the lifetimes away
 -/// to static and store the owner (RefMut) and the derived Mapping object
@@ -958,19 +989,41 @@ index 219d707f81b6616960f084baef44e7aab77e611b..b5078c580d03ef1cd89e2875b45e657a
 -        } else {
 -            idx
 -        };
--
++    pub fn vertices(&self) -> Ref<'_, Vec<Vertex>> {
++        self.vertices.borrow()
++    }
+ 
 -        let idx = idx * VERTICES_PER_CELL;
 -        let mut quad = Quad {
 -            vert: self.mapping.slice_mut(idx..idx + VERTICES_PER_CELL),
--        };
++    /// Release staging memory for layers that stay empty or consistently use far
++    /// less than their peak capacity.
++    pub fn maybe_shrink(&self) {
++        let (len, cap) = {
++            let verts = self.vertices.borrow();
++            (verts.len(), verts.capacity())
+         };
++        if len == 0 {
++            self.low_usage_frames.set(0);
++            if cap == 0 {
++                self.idle_frames.set(0);
++                return;
++            }
++            let frames = self.idle_frames.get().saturating_add(1);
++            if frames >= WEBGPU_IDLE_SHRINK_FRAMES {
++                self.vertices.borrow_mut().shrink_to(0);
++                self.idle_frames.set(0);
++            } else {
++                self.idle_frames.set(frames);
++            }
++            return;
++        }
  
 -        quad.set_has_color(false);
 -
 -        Ok(QuadImpl::Vert(quad))
-+    pub fn vertices(&self) -> Ref<'_, Vec<Vertex>> {
-+        self.vertices.borrow()
-     }
- 
+-    }
+-
 -    fn extend_with(&mut self, vertices: &[Vertex]) {
 -        let idx = *self.next;
 -        let len = vertices.len();
@@ -986,21 +1039,22 @@ index 219d707f81b6616960f084baef44e7aab77e611b..b5078c580d03ef1cd89e2875b45e657a
 -            self.mapping
 -                .slice_mut(idx..idx + len)
 -                .copy_from_slice(vertices);
-+    /// Release staging memory for layers (such as hidden overlays) that stay empty.
-+    pub fn retire_if_idle(&self) {
-+        if self.vertices.borrow().is_empty() {
-+            let frames = self.idle_frames.get().saturating_add(1);
-+            if frames >= WEBGPU_IDLE_SHRINK_FRAMES {
-+                let mut verts = self.vertices.borrow_mut();
-+                if verts.capacity() > 0 {
-+                    verts.shrink_to_fit();
++        self.idle_frames.set(0);
++        if cap > WEBGPU_ACTIVE_SHRINK_THRESHOLD_VERTS && len.saturating_mul(4) <= cap {
++            let frames = self.low_usage_frames.get().saturating_add(1);
++            if frames >= WEBGPU_ACTIVE_SHRINK_FRAMES {
++                let target = len
++                    .saturating_mul(2)
++                    .max(WEBGPU_ACTIVE_SHRINK_THRESHOLD_VERTS);
++                if target < cap {
++                    self.vertices.borrow_mut().shrink_to(target);
 +                }
-+                self.idle_frames.set(0);
++                self.low_usage_frames.set(0);
 +            } else {
-+                self.idle_frames.set(frames);
++                self.low_usage_frames.set(frames);
 +            }
 +        } else {
-+            self.idle_frames.set(0);
++            self.low_usage_frames.set(0);
          }
      }
  }
@@ -1017,7 +1071,7 @@ index 219d707f81b6616960f084baef44e7aab77e611b..b5078c580d03ef1cd89e2875b45e657a
  }
  
  /// A trait to avoid broadly-scoped transmutes; we only want to
-@@ -357,13 +246,6 @@ unsafe impl<'a, T: 'static> ExtendStatic for RefMut<'a, T> {
+@@ -357,13 +274,6 @@ unsafe impl<'a, T: 'static> ExtendStatic for RefMut<'a, T> {
      }
  }
  
@@ -1031,7 +1085,7 @@ index 219d707f81b6616960f084baef44e7aab77e611b..b5078c580d03ef1cd89e2875b45e657a
  unsafe impl<'a> ExtendStatic for MappedQuads<'a> {
      type T = MappedQuads<'static>;
      unsafe fn extend_lifetime(self) -> Self::T {
-@@ -382,71 +264,106 @@ unsafe impl<'a, T: ?Sized + ::window::glium::buffer::Content + 'static> ExtendSt
+@@ -382,71 +292,106 @@ unsafe impl<'a, T: ?Sized + ::window::glium::buffer::Content + 'static> ExtendSt
  
  impl TripleVertexBuffer {
      pub fn clear_quad_allocation(&self) {
@@ -1180,7 +1234,7 @@ index 219d707f81b6616960f084baef44e7aab77e611b..b5078c580d03ef1cd89e2875b45e657a
          }
      }
  }
-@@ -454,7 +371,7 @@ impl TripleVertexBuffer {
+@@ -454,7 +399,7 @@ impl TripleVertexBuffer {
  pub struct RenderLayer {
      pub vb: RefCell<[TripleVertexBuffer; 3]>,
      context: RenderContext,
@@ -1189,7 +1243,7 @@ index 219d707f81b6616960f084baef44e7aab77e611b..b5078c580d03ef1cd89e2875b45e657a
  }
  
  impl RenderLayer {
-@@ -515,7 +432,10 @@ impl RenderLayer {
+@@ -515,7 +460,10 @@ impl RenderLayer {
          context: &RenderContext,
          num_quads: usize,
      ) -> anyhow::Result<TripleVertexBuffer> {
@@ -1201,7 +1255,7 @@ index 219d707f81b6616960f084baef44e7aab77e611b..b5078c580d03ef1cd89e2875b45e657a
          log::trace!(
              "compute_vertices num_quads={}, allocated {} bytes",
              num_quads,
-@@ -537,17 +457,21 @@ impl RenderLayer {
+@@ -537,17 +485,21 @@ impl RenderLayer {
              indices.push(idx + V_BOT_RIGHT as u32);
          }
  
@@ -1835,19 +1889,19 @@ index f3a52e115fc558ecd395939d6d7876e19a6192bc..308c06a0b4871d93a80f529c861a73c0
          // Showing the CopyMode actions in the palette is useless
          // if the CopyOverlay isn't active, so figure out if that
 diff --git a/wezterm-gui/src/termwindow/render/draw.rs b/wezterm-gui/src/termwindow/render/draw.rs
-index e190b6508f94f57d2474199b0dd83e8a75cc540a..44508d404fb6a40e1f69e4a5d3f44aed4d9b20a0 100644
+index e190b6508f94f57d2474199b0dd83e8a75cc540a..fc7efe79ed1f3c65b72399291b376711089353cc 100644
 --- a/wezterm-gui/src/termwindow/render/draw.rs
 +++ b/wezterm-gui/src/termwindow/render/draw.rs
-@@ -18,11 +18,77 @@ impl crate::TermWindow {
+@@ -18,11 +18,79 @@ impl crate::TermWindow {
      }
  
      fn call_draw_webgpu(&mut self) -> anyhow::Result<()> {
-+        use crate::quad::VERTICES_PER_CELL;
-         use crate::termwindow::webgpu::WebGpuTexture;
- 
--        let webgpu = self.webgpu.as_mut().unwrap();
+-        use crate::termwindow::webgpu::WebGpuTexture;
++        use crate::termwindow::webgpu::{plan_vertex_batches, WebGpuQuadBuffers, WebGpuTexture};
++
 +        struct DrawBatch {
 +            zindex: i8,
++            buffer_index: usize,
 +            byte_offset: u64,
 +            byte_len: u64,
 +            index_count: u32,
@@ -1860,8 +1914,7 @@ index e190b6508f94f57d2474199b0dd83e8a75cc540a..44508d404fb6a40e1f69e4a5d3f44aed
 +            webgpu: &crate::termwindow::webgpu::WebGpuState,
 +            linear_bind_group: &wgpu::BindGroup,
 +            nearest_bind_group: &wgpu::BindGroup,
-+            vertex_buffer: Option<&wgpu::Buffer>,
-+            index_buffer: Option<&wgpu::Buffer>,
++            quad_buffers: &WebGpuQuadBuffers,
 +            draws: &[DrawBatch],
 +        ) {
 +            let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -1890,7 +1943,7 @@ index e190b6508f94f57d2474199b0dd83e8a75cc540a..44508d404fb6a40e1f69e4a5d3f44aed
 +            if draws.is_empty() {
 +                return;
 +            }
-+            let (Some(vertex_buffer), Some(index_buffer)) = (vertex_buffer, index_buffer) else {
++            let Some(index_buffer) = quad_buffers.index_buffer() else {
 +                return;
 +            };
 +            render_pass.set_pipeline(&webgpu.render_pipeline);
@@ -1899,6 +1952,9 @@ index e190b6508f94f57d2474199b0dd83e8a75cc540a..44508d404fb6a40e1f69e4a5d3f44aed
 +            render_pass.set_bind_group(2, nearest_bind_group, &[]);
 +            render_pass.set_index_buffer(index_buffer.slice(..), wgpu::IndexFormat::Uint32);
 +            for draw in draws {
++                let Some(vertex_buffer) = quad_buffers.vertex_buffer(draw.buffer_index) else {
++                    continue;
++                };
 +                render_pass.set_vertex_buffer(
 +                    0,
 +                    vertex_buffer.slice(draw.byte_offset..draw.byte_offset + draw.byte_len),
@@ -1906,7 +1962,8 @@ index e190b6508f94f57d2474199b0dd83e8a75cc540a..44508d404fb6a40e1f69e4a5d3f44aed
 +                render_pass.draw_indexed(0..draw.index_count, 0, 0..1);
 +            }
 +        }
-+
+ 
+-        let webgpu = self.webgpu.as_mut().unwrap();
 +        let backdrop = self.prepare_terminal_blur()?;
 +        let webgpu = self.webgpu.as_ref().unwrap();
          let render_state = self.render_state.as_ref().unwrap();
@@ -1917,7 +1974,7 @@ index e190b6508f94f57d2474199b0dd83e8a75cc540a..44508d404fb6a40e1f69e4a5d3f44aed
          let output = webgpu.surface.get_current_texture()?;
          let view = output
              .texture
-@@ -32,118 +98,135 @@ impl crate::TermWindow {
+@@ -32,118 +100,150 @@ impl crate::TermWindow {
              .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                  label: Some("Render Encoder"),
              });
@@ -1956,7 +2013,7 @@ index e190b6508f94f57d2474199b0dd83e8a75cc540a..44508d404fb6a40e1f69e4a5d3f44aed
 -                ],
 -                label: Some("nearest bind group"),
 -            });
- 
+-
 -        let mut cleared = false;
 -        let foreground_text_hsb = self.config.foreground_text_hsb;
 -        let foreground_text_hsb = [
@@ -1964,10 +2021,6 @@ index e190b6508f94f57d2474199b0dd83e8a75cc540a..44508d404fb6a40e1f69e4a5d3f44aed
 -            foreground_text_hsb.saturation,
 -            foreground_text_hsb.brightness,
 -        ];
-+        let layers = render_state.layers.borrow();
-+        let mut draws = Vec::new();
-+        let mut total_vertex_bytes = 0usize;
-+        let mut max_quads = 0usize;
  
 -        let milliseconds = self.created.elapsed().as_millis() as u32;
 -        let projection = euclid::Transform3D::<f32, f32, f32>::ortho(
@@ -1983,14 +2036,20 @@ index e190b6508f94f57d2474199b0dd83e8a75cc540a..44508d404fb6a40e1f69e4a5d3f44aed
 -        for layer in render_state.layers.borrow().iter() {
 -            for idx in 0..3 {
 -                let vb = &layer.vb.borrow()[idx];
+-                let (vertex_count, index_count) = vb.vertex_index_count();
+-                let vertex_buffer;
+-                let uniforms;
++        let layers = render_state.layers.borrow();
++        let max_buffer_size = webgpu.device.limits().max_buffer_size as usize;
++        let mut sublayer_bytes = Vec::new();
++        let mut sublayer_zindices = Vec::new();
++
 +        for layer in layers.iter() {
 +            let vbs = layer.vb.borrow();
 +            for vb in vbs.iter() {
 +                let staging = vb.webgpu();
-+                staging.retire_if_idle();
-                 let (vertex_count, index_count) = vb.vertex_index_count();
--                let vertex_buffer;
--                let uniforms;
++                staging.maybe_shrink();
++                let (vertex_count, _) = vb.vertex_index_count();
                  if vertex_count > 0 {
 -                    let mut vertices = vb.current_vb_mut();
 -                    let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -2022,19 +2081,8 @@ index e190b6508f94f57d2474199b0dd83e8a75cc540a..44508d404fb6a40e1f69e4a5d3f44aed
 -                        foreground_text_hsb,
 -                        milliseconds,
 -                        projection,
-+                    let byte_len = vertex_count * std::mem::size_of::<crate::quad::Vertex>();
-+                    draws.push(DrawBatch {
-+                        zindex: layer.zindex,
-+                        byte_offset: total_vertex_bytes as u64,
-+                        byte_len: byte_len as u64,
-+                        index_count: index_count as u32,
-                     });
-+                    total_vertex_bytes += byte_len;
-+                    max_quads = max_quads.max(vertex_count / VERTICES_PER_CELL);
-+                }
-+            }
-+        }
- 
+-                    });
+-
 -                    render_pass.set_pipeline(&webgpu.render_pipeline);
 -                    render_pass.set_bind_group(0, &uniforms, &[]);
 -                    render_pass.set_bind_group(1, &texture_linear_bind_group, &[]);
@@ -2045,6 +2093,27 @@ index e190b6508f94f57d2474199b0dd83e8a75cc540a..44508d404fb6a40e1f69e4a5d3f44aed
 -                    render_pass
 -                        .set_index_buffer(vb.indices.webgpu().slice(..), wgpu::IndexFormat::Uint32);
 -                    render_pass.draw_indexed(0..index_count as _, 0, 0..1);
++                    sublayer_bytes
++                        .push(vertex_count * std::mem::size_of::<crate::quad::Vertex>());
++                    sublayer_zindices.push(layer.zindex);
+                 }
++            }
++        }
+ 
+-                vb.next_index();
++        let batch_layout = plan_vertex_batches(&sublayer_bytes, max_buffer_size);
++        let draws: Vec<DrawBatch> = batch_layout
++            .slices
++            .iter()
++            .map(|slice| DrawBatch {
++                zindex: sublayer_zindices[slice.batch_index],
++                buffer_index: slice.buffer_index,
++                byte_offset: slice.byte_offset,
++                byte_len: slice.byte_len,
++                index_count: (slice.quad_count * 6) as u32,
++            })
++            .collect();
++
 +        if !draws.is_empty() || backdrop.has_blur() {
 +            let foreground_text_hsb = self.config.foreground_text_hsb;
 +            let uniform = ShaderUniform {
@@ -2066,7 +2135,11 @@ index e190b6508f94f57d2474199b0dd83e8a75cc540a..44508d404fb6a40e1f69e4a5d3f44aed
 +            };
 +
 +            let mut quad_buffers = webgpu.quad_buffers.borrow_mut();
-+            quad_buffers.prepare(&webgpu.device, total_vertex_bytes, max_quads);
++            quad_buffers.prepare(
++                &webgpu.device,
++                &batch_layout.slot_bytes,
++                batch_layout.max_quads,
++            );
 +            if !draws.is_empty() {
 +                quad_buffers.upload_uniform(
 +                    &webgpu.device,
@@ -2074,32 +2147,38 @@ index e190b6508f94f57d2474199b0dd83e8a75cc540a..44508d404fb6a40e1f69e4a5d3f44aed
 +                    &webgpu.shader_uniform_buffer,
 +                    bytemuck::bytes_of(&uniform),
 +                );
-+                let mut draw_idx = 0;
++                let mut slice_idx = 0;
++                let mut batch_idx = 0;
 +                for layer in layers.iter() {
 +                    let vbs = layer.vb.borrow();
 +                    for vb in vbs.iter() {
 +                        let verts = vb.webgpu().vertices();
 +                        if !verts.is_empty() {
-+                            let draw = &draws[draw_idx];
-+                            draw_idx += 1;
-+                            quad_buffers.upload_vertices(
-+                                &webgpu.device,
-+                                &mut encoder,
-+                                draw.byte_offset,
-+                                bytemuck::cast_slice(&verts),
-+                            );
++                            let bytes: &[u8] = bytemuck::cast_slice(&verts);
++                            while slice_idx < batch_layout.slices.len()
++                                && batch_layout.slices[slice_idx].batch_index == batch_idx
++                            {
++                                let slice = batch_layout.slices[slice_idx];
++                                slice_idx += 1;
++                                let end = slice.src_byte_offset + slice.byte_len as usize;
++                                quad_buffers.upload_vertices(
++                                    &webgpu.device,
++                                    &mut encoder,
++                                    slice.buffer_index,
++                                    slice.byte_offset,
++                                    &bytes[slice.src_byte_offset..end],
++                                );
++                            }
++                            batch_idx += 1;
 +                        }
 +                    }
-                 }
-+            }
- 
--                vb.next_index();
++                }
+             }
++
 +            let tex = render_state.glyph_cache.borrow().atlas.texture();
 +            let tex = tex.downcast_ref::<WebGpuTexture>().unwrap();
 +            let linear_bg = tex.linear_bind_group();
 +            let nearest_bg = tex.nearest_bind_group();
-+            let vertex_buffer = quad_buffers.vertex_buffer();
-+            let index_buffer = quad_buffers.index_buffer();
 +
 +            if let Some(scene) = backdrop.webgpu_scene() {
 +                let split = draws.partition_point(|d| d.zindex < backdrop.blur_zindex());
@@ -2110,8 +2189,7 @@ index e190b6508f94f57d2474199b0dd83e8a75cc540a..44508d404fb6a40e1f69e4a5d3f44aed
 +                    webgpu,
 +                    linear_bg,
 +                    nearest_bg,
-+                    vertex_buffer,
-+                    index_buffer,
++                    &quad_buffers,
 +                    &draws[..split],
 +                );
 +                backdrop.composite_webgpu(webgpu, &mut encoder, &view);
@@ -2123,8 +2201,7 @@ index e190b6508f94f57d2474199b0dd83e8a75cc540a..44508d404fb6a40e1f69e4a5d3f44aed
 +                        webgpu,
 +                        linear_bg,
 +                        nearest_bg,
-+                        vertex_buffer,
-+                        index_buffer,
++                        &quad_buffers,
 +                        &draws[split..],
 +                    );
 +                }
@@ -2136,11 +2213,10 @@ index e190b6508f94f57d2474199b0dd83e8a75cc540a..44508d404fb6a40e1f69e4a5d3f44aed
 +                    webgpu,
 +                    linear_bg,
 +                    nearest_bg,
-+                    vertex_buffer,
-+                    index_buffer,
++                    &quad_buffers,
 +                    &draws,
 +                );
-             }
++            }
 +
 +            quad_buffers.finish();
 +            webgpu.queue.submit(std::iter::once(encoder.finish()));
@@ -2154,7 +2230,7 @@ index e190b6508f94f57d2474199b0dd83e8a75cc540a..44508d404fb6a40e1f69e4a5d3f44aed
          output.present();
  
          Ok(())
-@@ -152,6 +235,8 @@ impl crate::TermWindow {
+@@ -152,6 +252,8 @@ impl crate::TermWindow {
      fn call_draw_glium(&mut self, frame: &mut glium::Frame) -> anyhow::Result<()> {
          use window::glium::texture::SrgbTexture2d;
  
@@ -2163,7 +2239,7 @@ index e190b6508f94f57d2474199b0dd83e8a75cc540a..44508d404fb6a40e1f69e4a5d3f44aed
          let gl_state = self.render_state.as_ref().unwrap();
          let tex = gl_state.glyph_cache.borrow().atlas.texture();
          let tex = tex.downcast_ref::<SrgbTexture2d>().unwrap();
-@@ -235,6 +320,7 @@ impl crate::TermWindow {
+@@ -235,6 +337,7 @@ impl crate::TermWindow {
          let rapid_blink: ColorEaseUniform = (*self.rapid_blink_state.borrow()).into();
  
          for layer in gl_state.layers.borrow().iter() {
@@ -2171,7 +2247,7 @@ index e190b6508f94f57d2474199b0dd83e8a75cc540a..44508d404fb6a40e1f69e4a5d3f44aed
              for idx in 0..3 {
                  let vb = &layer.vb.borrow()[idx];
                  let (vertex_count, index_count) = vb.vertex_index_count();
-@@ -254,9 +340,9 @@ impl crate::TermWindow {
+@@ -254,9 +357,9 @@ impl crate::TermWindow {
                      uniforms.add_struct("blink", &blink);
                      uniforms.add_struct("rapid_blink", &rapid_blink);
  
@@ -2506,7 +2582,7 @@ index 1395afc30e1cde1646ee7586eba455e7b9078665..6157de37a4368e1f48c71ddd9b091c99
      }
  
 diff --git a/wezterm-gui/src/termwindow/webgpu.rs b/wezterm-gui/src/termwindow/webgpu.rs
-index c1d3ca1f506b75c33302b0daf4782375b0149f17..6f6afe7243d68de80415bcadb7aaa2c054745113 100644
+index c1d3ca1f506b75c33302b0daf4782375b0149f17..3d22390835f6f9e21b538edec91fc9e2d6b8ca96 100644
 --- a/wezterm-gui/src/termwindow/webgpu.rs
 +++ b/wezterm-gui/src/termwindow/webgpu.rs
 @@ -3,7 +3,6 @@ use anyhow::anyhow;
@@ -2517,17 +2593,18 @@ index c1d3ca1f506b75c33302b0daf4782375b0149f17..6f6afe7243d68de80415bcadb7aaa2c0
  use window::bitmaps::Texture2d;
  use window::raw_window_handle::{
      DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawDisplayHandle,
-@@ -11,6 +10,9 @@ use window::raw_window_handle::{
+@@ -11,6 +10,10 @@ use window::raw_window_handle::{
  };
  use window::{BitmapImage, Dimensions, Rect, Window};
  
 +mod quad_buffers;
++pub(crate) use quad_buffers::plan_vertex_batches;
 +pub use quad_buffers::WebGpuQuadBuffers;
 +
  #[repr(C)]
  #[derive(Copy, Clone, Default, Debug, bytemuck::Pod, bytemuck::Zeroable)]
  pub struct ShaderUniform {
-@@ -30,10 +32,12 @@ pub struct WebGpuState {
+@@ -30,10 +33,12 @@ pub struct WebGpuState {
      pub config: RefCell<wgpu::SurfaceConfiguration>,
      pub dimensions: RefCell<Dimensions>,
      pub render_pipeline: wgpu::RenderPipeline,
@@ -2541,7 +2618,7 @@ index c1d3ca1f506b75c33302b0daf4782375b0149f17..6f6afe7243d68de80415bcadb7aaa2c0
      pub handle: RawHandlePair,
  }
  
-@@ -65,6 +69,8 @@ impl HasDisplayHandle for RawHandlePair {
+@@ -65,6 +70,8 @@ impl HasDisplayHandle for RawHandlePair {
  
  pub struct WebGpuTexture {
      texture: wgpu::Texture,
@@ -2550,7 +2627,7 @@ index c1d3ca1f506b75c33302b0daf4782375b0149f17..6f6afe7243d68de80415bcadb7aaa2c0
      width: u32,
      height: u32,
      queue: Arc<wgpu::Queue>,
-@@ -159,13 +165,52 @@ impl WebGpuTexture {
+@@ -159,13 +166,52 @@ impl WebGpuTexture {
              label: Some("Texture Atlas"),
              view_formats: &view_formats,
          });
@@ -2603,7 +2680,7 @@ index c1d3ca1f506b75c33302b0daf4782375b0149f17..6f6afe7243d68de80415bcadb7aaa2c0
  }
  
  pub fn adapter_info_to_gpu_info(info: wgpu::AdapterInfo) -> GpuInfo {
-@@ -331,7 +376,7 @@ impl WebGpuState {
+@@ -331,7 +377,7 @@ impl WebGpuState {
                  }
                  .using_resolution(adapter.limits()),
                  label: None,
@@ -2612,7 +2689,7 @@ index c1d3ca1f506b75c33302b0daf4782375b0149f17..6f6afe7243d68de80415bcadb7aaa2c0
                  trace: wgpu::Trace::Off,
              })
              .await?;
-@@ -385,7 +430,7 @@ impl WebGpuState {
+@@ -385,7 +431,7 @@ impl WebGpuState {
                  wgpu::CompositeAlphaMode::Auto
              },
              view_formats,
@@ -2621,7 +2698,7 @@ index c1d3ca1f506b75c33302b0daf4782375b0149f17..6f6afe7243d68de80415bcadb7aaa2c0
          };
          surface.configure(&device, &config);
  
-@@ -498,6 +543,21 @@ impl WebGpuState {
+@@ -498,6 +544,21 @@ impl WebGpuState {
              cache: None,
          });
  
@@ -2643,7 +2720,7 @@ index c1d3ca1f506b75c33302b0daf4782375b0149f17..6f6afe7243d68de80415bcadb7aaa2c0
          Ok(Self {
              adapter_info,
              downlevel_caps,
-@@ -508,28 +568,12 @@ impl WebGpuState {
+@@ -508,28 +569,12 @@ impl WebGpuState {
              dimensions: RefCell::new(dimensions),
              render_pipeline,
              handle,

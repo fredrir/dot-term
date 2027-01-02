@@ -1,24 +1,6 @@
 use super::*;
 use crate::customglyph::{BlockAlpha, BlockCoord, Poly, PolyCommand, PolyStyle};
 use crate::quad::QuadTrait;
-use mux::renderable::RenderableDimensions;
-
-/// Stationary quick terminals whose PTY grid fits within the padded inner bounds
-/// can paint straight into the GPU layer without an intermediate copy/clip pass.
-pub(super) fn can_paint_directly(drawn: &layout::Drawn, dims: RenderableDimensions) -> bool {
-    if drawn.moving {
-        return false;
-    }
-    let content = drawn.layout.content;
-    let inner = drawn.painted.inner;
-    drawn.origin == (content.x, content.y)
-        && content.x >= inner.x
-        && content.y >= inner.y
-        && content.x + content.width <= inner.x + inner.width
-        && content.y + content.height <= inner.y + inner.height
-        && dims.cols <= drawn.layout.size.cols
-        && dims.viewport_rows <= drawn.layout.size.rows
-}
 
 const TOP_LEFT: &[Poly] = &[Poly {
     path: &[PolyCommand::Oval {
@@ -196,13 +178,14 @@ impl TermWindow {
                 (drawn.origin.0 + content.width).min(inner.x + inner.width) - x,
                 (drawn.origin.1 + content.height).min(inner.y + inner.height) - y,
             );
-            if can_paint_directly(&drawn, pos.pane.get_dimensions()) {
-                self.paint_pane(&pos, &mut layers)?;
-            } else {
-                let mut quads = HeapQuadAllocator::default();
-                self.paint_pane(&pos, &mut TripleLayerQuadAllocator::Heap(&mut quads))?;
-                quads.apply_transformed(&mut layers, offset, 1., clip);
-            }
+            let mut clipped = TripleLayerQuadAllocator::Clipped(ClippedQuadAllocator::new(
+                &mut layers,
+                offset,
+                1.,
+                clip,
+            ));
+            self.paint_pane(&pos, &mut clipped)?;
+            drop(clipped);
             self.paint_copy_search_moved(ZINDEX + 1, &pos, offset, clip)?;
         }
         Ok(())
