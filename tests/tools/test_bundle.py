@@ -83,6 +83,8 @@ def test_package_assembles_platform_runtime_assets_tool_and_reproducible_source(
         plist = plistlib.loads((bundle / "DotTerm.app/Contents/Info.plist").read_bytes())
         assert plist["CFBundleName"] == "DotTerm"
         assert plist["CFBundleDisplayName"] == "DotTerm"
+        version = tools_sandbox.run("--version").stdout.split()[-1]
+        assert plist["CFBundleShortVersionString"] == version
         assert (resources / "terminal.icns").read_bytes().startswith(b"icns")
         assert (resources / "Assets.car").read_bytes().startswith(b"BOMStore")
         calls = [

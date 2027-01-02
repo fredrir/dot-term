@@ -434,6 +434,10 @@ fn package_from(
                     "CFBundleDisplayName".into(),
                     plist::Value::String(display.into()),
                 );
+                dict.insert(
+                    "CFBundleShortVersionString".into(),
+                    plist::Value::String(env!("DOT_TERM_VERSION").into()),
+                );
                 if is_dev {
                     dict.insert(
                         "CFBundleIdentifier".into(),
