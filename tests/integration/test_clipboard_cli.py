@@ -17,7 +17,6 @@ QUERY = b"\x1b]52;c;?\x1b\\"
 
 
 class Terminal:
-
     def __init__(self, binary, command, stdin):
         self.master, self.slave = pty.openpty()
 
