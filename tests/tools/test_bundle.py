@@ -99,6 +99,8 @@ def test_package_assembles_platform_runtime_assets_tool_and_reproducible_source(
             Path("."),
         ]
         assert all(call[call.index("--sign") + 1] == signer for call in signed)
+        assert all(call[call.index("--options") + 1] == "runtime" for call in signed)
+        assert all("--timestamp=none" in call for call in signed)
         assert calls[-1] == ["--verify", "--deep", "--strict", str(app)]
     elif sys.platform.startswith("linux"):
         assert (bundle / "etc/profile.d/wezterm.sh").is_file()
@@ -110,3 +112,55 @@ def test_package_assembles_platform_runtime_assets_tool_and_reproducible_source(
         assert "Exec=dot-term start --cwd .\n" in desktop
         assert (resources / "icons/terminal.png").read_bytes().startswith(b"\x89PNG")
     tools_sandbox.run("verify", "--bundle", bundle)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS notarization")
+@pytest.mark.parametrize("status", ["Accepted", "Invalid"])
+def test_package_ships_only_an_accepted_and_stapled_app(
+    tools_sandbox, local_upstream, recording_cargo, status
+):
+    _, revision = local_upstream
+    for name in ("pyproject.toml", "uv.lock"):
+        write_file(tools_sandbox.root, name, "")
+    directory = recording_cargo.parent
+    (directory / "identities.txt").write_text(
+        f'  1) {"B" * 40} "Developer ID Application: Fixture Person (TEAM123456)"\n'
+    )
+    xcrun = directory / "xcrun"
+    xcrun.write_text(
+        f"#!{sys.executable}\n"
+        "import json, pathlib, sys\n"
+        "tool, operation, *arguments = sys.argv[1:]\n"
+        "if operation == 'submit':\n"
+        "    assert pathlib.Path(arguments[2]).is_file()\n"
+        "    assert arguments[:2] == ['--keychain-profile', 'fixture']\n"
+        f"    print(json.dumps({{'id': 'fixture-id', 'status': {status!r}}}))\n"
+        "elif operation == 'log':\n"
+        "    print('hardened runtime missing')\n"
+        "elif operation == 'staple':\n"
+        "    (pathlib.Path(arguments[0]) / 'Contents/CodeResources').write_text('ticket')\n"
+    )
+    xcrun.chmod(0o755)
+    output = tools_sandbox.root / "dist"
+
+    result = tools_sandbox.run(
+        "--upstream", revision, "package", "--notarize", "fixture", "--output", output, check=False
+    )
+
+    signed = [
+        call
+        for call in map(json.loads, (directory / "codesign.jsonl").read_text().splitlines())
+        if "--sign" in call
+    ]
+    assert all("--timestamp" in call for call in signed)
+    bundles = [path for path in output.iterdir() if path.name.startswith("dot-term-")]
+    if status == "Invalid":
+        assert result.returncode != 0
+        assert "hardened runtime missing" in result.stderr
+        assert bundles == []
+    else:
+        assert result.returncode == 0, result.stderr
+        bundle = next(path for path in bundles if path.is_dir())
+        assert (bundle / "DotTerm.app/Contents/CodeResources").read_text() == "ticket"
+        assert bundle.with_name(f"{bundle.name}.zip").is_file()
+        tools_sandbox.run("verify", "--bundle", bundle)

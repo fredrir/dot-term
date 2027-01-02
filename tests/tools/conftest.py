@@ -167,6 +167,7 @@ def local_upstream(tools_sandbox: ToolSandbox, tmp_path: Path) -> tuple[Path, st
         "assets/wezterm.appdata.xml",
         "assets/macos/WezTerm.app/Contents/Info.plist",
         "assets/macos/WezTerm.app/Contents/Resources/terminal.icns",
+        "ci/macos-entitlement.plist",
         "termwiz/data/wezterm.terminfo",
     ):
         write_file(root, name, f"Fixture asset: {name}\n")

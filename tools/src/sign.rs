@@ -1,14 +1,16 @@
-//! MacOS code signing with a rebuild-stable identity when a Developer ID is in the keychain.
+//! MacOS code signing with a rebuild-stable identity when a Developer ID is in the keychain,
+//! and notarization.
 
 use std::fs;
 use std::path::Path;
 
-use anyhow::{Result, bail};
-use serde_json::json;
+use anyhow::{Context as _, Result, bail, ensure};
+use serde_json::{Value, json};
 
 use crate::process::CommandSpec;
 use crate::state::Context;
 
+pub const ENTITLEMENTS: &str = "ci/macos-entitlement.plist";
 const DEVELOPER_ID: &str = "Developer ID Application: ";
 const BUNDLE_IDENTIFIER: &str = "com.github.wez.wezterm";
 const MAIN_EXECUTABLE: &str = "dot-term-gui";
@@ -19,20 +21,35 @@ struct Identity {
     name: String,
 }
 
-pub fn sign_app(ctx: &Context, app: &Path) -> Result<()> {
+pub fn sign_app(ctx: &Context, app: &Path, entitlements: &Path, timestamp: bool) -> Result<()> {
     let listing = ctx.runner.capture(
         CommandSpec::new("security")
             .args(["find-identity", "-v", "-p", "codesigning"])
             .cwd(&ctx.root),
     )?;
     let identity = developer_id(&listing)?;
-    let signer = match &identity {
-        Some(identity) => identity.hash.as_str(),
+    ensure!(
+        identity.is_some() || !timestamp,
+        "no Developer ID identity in the keychain"
+    );
+    let mut codesign = CommandSpec::new("codesign")
+        .args(["--force", "--sign"])
+        .cwd(&ctx.root);
+    codesign = match &identity {
+        Some(identity) => codesign
+            .arg(&identity.hash)
+            .args(["--options", "runtime", "--entitlements"])
+            .arg(entitlements),
         None => {
             eprintln!("sign: no Developer ID identity in the keychain; signing ad-hoc");
-            AD_HOC
+            codesign.arg(AD_HOC)
         }
     };
+    codesign = codesign.arg(if timestamp {
+        "--timestamp"
+    } else {
+        "--timestamp=none"
+    });
     ctx.runner.metadata(
         "signing_identity",
         &json!(
@@ -52,13 +69,14 @@ pub fn sign_app(ctx: &Context, app: &Path) -> Result<()> {
     {
         let name = helper.file_name().unwrap_or_default().to_string_lossy();
         ctx.runner.run(
-            codesign(ctx, signer)
+            codesign
+                .clone()
                 .arg("--identifier")
                 .arg(format!("{BUNDLE_IDENTIFIER}.{name}"))
                 .arg(helper),
         )?;
     }
-    ctx.runner.run(codesign(ctx, signer).arg(app))?;
+    ctx.runner.run(codesign.arg(app))?;
     ctx.runner.run(
         CommandSpec::new("codesign")
             .args(["--verify", "--deep", "--strict"])
@@ -67,9 +85,51 @@ pub fn sign_app(ctx: &Context, app: &Path) -> Result<()> {
     )
 }
 
-fn codesign(ctx: &Context, signer: &str) -> CommandSpec {
-    CommandSpec::new("codesign")
-        .args(["--force", "--timestamp=none", "--sign", signer])
+pub fn notarize(ctx: &Context, app: &Path, profile: &str) -> Result<()> {
+    let staging = tempfile::tempdir()?;
+    let archive = staging.path().join("DotTerm.zip");
+    ctx.runner.run(
+        CommandSpec::new("ditto")
+            .args(["-c", "-k", "--keepParent"])
+            .arg(app)
+            .arg(&archive)
+            .cwd(&ctx.root),
+    )?;
+    let submission: Value = serde_json::from_str(&ctx.runner.capture(
+        notarytool(ctx, "submit", profile).arg(&archive).args([
+            "--wait",
+            "--timeout",
+            "1h",
+            "--output-format",
+            "json",
+        ]),
+    )?)?;
+    ctx.runner.metadata("notarization", &submission)?;
+    if submission["status"] != "Accepted" {
+        let id = submission["id"].as_str().context("submission ID missing")?;
+        let log = ctx
+            .runner
+            .capture(notarytool(ctx, "log", profile).arg(id))?;
+        bail!("notarization {}: {log}", submission["status"]);
+    }
+    ctx.runner.run(stapler(ctx, "staple", app))?;
+    verify_ticket(ctx, app)
+}
+
+pub fn verify_ticket(ctx: &Context, app: &Path) -> Result<()> {
+    ctx.runner.run(stapler(ctx, "validate", app))
+}
+
+fn notarytool(ctx: &Context, operation: &str, profile: &str) -> CommandSpec {
+    CommandSpec::new("xcrun")
+        .args(["notarytool", operation, "--keychain-profile", profile])
+        .cwd(&ctx.root)
+}
+
+fn stapler(ctx: &Context, operation: &str, app: &Path) -> CommandSpec {
+    CommandSpec::new("xcrun")
+        .args(["stapler", operation])
+        .arg(app)
         .cwd(&ctx.root)
 }
 

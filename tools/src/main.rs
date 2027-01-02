@@ -256,6 +256,7 @@ fn dispatch(ctx: &Context, cli: &Cli) -> Result<(Value, i32)> {
         Commands::Package {
             output,
             bundle: existing,
+            notarize,
             role,
             no_archive,
         } => {
@@ -270,7 +271,13 @@ fn dispatch(ctx: &Context, cli: &Cli) -> Result<(Value, i32)> {
                 let _lock = ctx.lock_build()?;
                 let metadata = build::build(ctx)?;
                 let output = output.clone().unwrap_or_else(|| ctx.root.join("dist"));
-                json!({"bundle":bundle::package(ctx,&metadata,&output,!no_archive)?,"build":metadata})
+                let bundle = match notarize {
+                    Some(profile) => {
+                        bundle::package_notarized(ctx, &metadata, &output, !no_archive, profile)?
+                    }
+                    None => bundle::package(ctx, &metadata, &output, !no_archive)?,
+                };
+                json!({"bundle":bundle,"build":metadata})
             }
         }
         Commands::Install {

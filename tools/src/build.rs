@@ -680,6 +680,7 @@ const PREBUILT_ASSETS: &[&str] = &[
     "assets/macos",
     "assets/shell-integration",
     "assets/shell-completion",
+    crate::sign::ENTITLEMENTS,
     "termwiz/data/wezterm.terminfo",
 ];
 
