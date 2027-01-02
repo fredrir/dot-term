@@ -132,8 +132,8 @@ def test_package_ships_only_an_accepted_and_stapled_app(
         "import json, pathlib, sys\n"
         "tool, operation, *arguments = sys.argv[1:]\n"
         "if operation == 'submit':\n"
-        "    assert pathlib.Path(arguments[2]).is_file()\n"
-        "    assert arguments[:2] == ['--keychain-profile', 'fixture']\n"
+        "    assert arguments[:4] == ['--keychain-profile', 'fixture', '--keychain', 'fixture.db']\n"
+        "    assert pathlib.Path(arguments[4]).is_file()\n"
         f"    print(json.dumps({{'id': 'fixture-id', 'status': {status!r}}}))\n"
         "elif operation == 'log':\n"
         "    print('hardened runtime missing')\n"
@@ -144,7 +144,16 @@ def test_package_ships_only_an_accepted_and_stapled_app(
     output = tools_sandbox.root / "dist"
 
     result = tools_sandbox.run(
-        "--upstream", revision, "package", "--notarize", "fixture", "--output", output, check=False
+        "--upstream",
+        revision,
+        "package",
+        "--notarize",
+        "fixture",
+        "--keychain",
+        "fixture.db",
+        "--output",
+        output,
+        check=False,
     )
 
     signed = [

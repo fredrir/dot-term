@@ -257,6 +257,7 @@ fn dispatch(ctx: &Context, cli: &Cli) -> Result<(Value, i32)> {
             output,
             bundle: existing,
             notarize,
+            keychain,
             role,
             no_archive,
         } => {
@@ -273,7 +274,11 @@ fn dispatch(ctx: &Context, cli: &Cli) -> Result<(Value, i32)> {
                 let output = output.clone().unwrap_or_else(|| ctx.root.join("dist"));
                 let bundle = match notarize {
                     Some(profile) => {
-                        bundle::package_notarized(ctx, &metadata, &output, !no_archive, profile)?
+                        let notary = sign::Notary {
+                            profile,
+                            keychain: keychain.as_deref(),
+                        };
+                        bundle::package_notarized(ctx, &metadata, &output, !no_archive, notary)?
                     }
                     None => bundle::package(ctx, &metadata, &output, !no_archive)?,
                 };

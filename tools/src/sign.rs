@@ -16,6 +16,12 @@ const BUNDLE_IDENTIFIER: &str = "com.github.wez.wezterm";
 const MAIN_EXECUTABLE: &str = "dot-term-gui";
 const AD_HOC: &str = "-";
 
+#[derive(Clone, Copy)]
+pub struct Notary<'a> {
+    pub profile: &'a str,
+    pub keychain: Option<&'a Path>,
+}
+
 struct Identity {
     hash: String,
     name: String,
@@ -85,7 +91,7 @@ pub fn sign_app(ctx: &Context, app: &Path, entitlements: &Path, timestamp: bool)
     )
 }
 
-pub fn notarize(ctx: &Context, app: &Path, profile: &str) -> Result<()> {
+pub fn notarize(ctx: &Context, app: &Path, notary: Notary) -> Result<()> {
     let staging = tempfile::tempdir()?;
     let archive = staging.path().join("DotTerm.zip");
     ctx.runner.run(
@@ -96,7 +102,7 @@ pub fn notarize(ctx: &Context, app: &Path, profile: &str) -> Result<()> {
             .cwd(&ctx.root),
     )?;
     let submission: Value = serde_json::from_str(&ctx.runner.capture(
-        notarytool(ctx, "submit", profile).arg(&archive).args([
+        notarytool(ctx, "submit", notary).arg(&archive).args([
             "--wait",
             "--timeout",
             "1h",
@@ -107,9 +113,7 @@ pub fn notarize(ctx: &Context, app: &Path, profile: &str) -> Result<()> {
     ctx.runner.metadata("notarization", &submission)?;
     if submission["status"] != "Accepted" {
         let id = submission["id"].as_str().context("submission ID missing")?;
-        let log = ctx
-            .runner
-            .capture(notarytool(ctx, "log", profile).arg(id))?;
+        let log = ctx.runner.capture(notarytool(ctx, "log", notary).arg(id))?;
         bail!("notarization {}: {log}", submission["status"]);
     }
     ctx.runner.run(stapler(ctx, "staple", app))?;
@@ -120,10 +124,15 @@ pub fn verify_ticket(ctx: &Context, app: &Path) -> Result<()> {
     ctx.runner.run(stapler(ctx, "validate", app))
 }
 
-fn notarytool(ctx: &Context, operation: &str, profile: &str) -> CommandSpec {
-    CommandSpec::new("xcrun")
-        .args(["notarytool", operation, "--keychain-profile", profile])
-        .cwd(&ctx.root)
+fn notarytool(ctx: &Context, operation: &str, notary: Notary) -> CommandSpec {
+    let command = CommandSpec::new("xcrun")
+        .args(["notarytool", operation, "--keychain-profile"])
+        .arg(notary.profile)
+        .cwd(&ctx.root);
+    match notary.keychain {
+        Some(keychain) => command.arg("--keychain").arg(keychain),
+        None => command,
+    }
 }
 
 fn stapler(ctx: &Context, operation: &str, app: &Path) -> CommandSpec {

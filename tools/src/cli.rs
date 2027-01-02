@@ -95,6 +95,9 @@ pub enum Commands {
         /// Notarize the macOS app with a notarytool keychain profile.
         #[arg(long, value_name = "PROFILE", conflicts_with = "bundle")]
         notarize: Option<String>,
+        /// Keychain file holding the notarization profile.
+        #[arg(long, value_name = "PATH", requires = "notarize")]
+        keychain: Option<PathBuf>,
         #[arg(long, hide = true)]
         role: Option<Role>,
         #[arg(long, hide = true)]

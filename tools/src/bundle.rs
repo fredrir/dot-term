@@ -11,6 +11,7 @@ use sha2::{Digest, Sha256};
 use walkdir::WalkDir;
 
 use crate::process::CommandSpec;
+use crate::sign::Notary;
 use crate::source::inventory;
 use crate::state::{self, BuildMetadata, Context, Role};
 
@@ -363,14 +364,14 @@ pub fn package_notarized(
     metadata: &BuildMetadata,
     output: &Path,
     archive: bool,
-    profile: &str,
+    notary: Notary,
 ) -> Result<PathBuf> {
     ensure!(
         cfg!(target_os = "macos") && !matches!(ctx.profile.as_str(), "iterate" | "dev"),
         "notarization requires a macOS release build"
     );
     let worktree = ctx.cache.join("worktree");
-    package_from(ctx, metadata, &worktree, output, archive, Some(profile))
+    package_from(ctx, metadata, &worktree, output, archive, Some(notary))
 }
 
 /// Packages and signs binaries cross-compiled elsewhere; see `build::prebuilt`.
@@ -389,7 +390,7 @@ fn package_from(
     source: &Path,
     output: &Path,
     archive: bool,
-    notarize: Option<&str>,
+    notary: Option<Notary>,
 ) -> Result<PathBuf> {
     let _stage = ctx.runner.stage("bundle");
     inventory::verify_source(&ctx.root, metadata)?;
@@ -407,7 +408,7 @@ fn package_from(
                 && installed.upstream == metadata.upstream,
             "bundle already exists with different metadata"
         );
-        if notarize.is_some() {
+        if notary.is_some() {
             crate::sign::verify_ticket(ctx, &destination.join("DotTerm.app"))?;
         }
         if archive {
@@ -595,10 +596,10 @@ fn package_from(
         let _stage = ctx.runner.stage("sign");
         let app = bundle.join("DotTerm.app");
         let entitlements = source.join(crate::sign::ENTITLEMENTS);
-        crate::sign::sign_app(ctx, &app, &entitlements, notarize.is_some())?;
-        if let Some(profile) = notarize {
+        crate::sign::sign_app(ctx, &app, &entitlements, notary.is_some())?;
+        if let Some(notary) = notary {
             let _stage = ctx.runner.stage("notarize");
-            crate::sign::notarize(ctx, &app, profile)?;
+            crate::sign::notarize(ctx, &app, notary)?;
         }
     }
     {

@@ -78,9 +78,10 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
           security default-keychain -d user -s "$keychain"
           security list-keychains -d user -s "$keychain"
-          xcrun notarytool store-credentials dot-term --key "$credentials/notary.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID"
+          xcrun notarytool store-credentials dot-term --keychain "$keychain" --key "$credentials/notary.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID"
       - name: Package
-        run: cargo xtask package --timings ${{ steps.signing.outcome == 'success' && '--notarize dot-term' || '' }}
+        shell: bash
+        run: cargo xtask package --timings ${{ steps.signing.outcome == 'success' && '--notarize dot-term --keychain "$RUNNER_TEMP/signing.keychain-db"' || '' }}
       - name: Remove signing credentials
         if: always() && steps.signing.outcome != 'skipped'
         shell: bash
